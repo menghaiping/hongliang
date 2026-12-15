@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.customer.mapper.CustomerAddressMapper">
+
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.customer.entity.CustomerAddress">
+        <result column="code" property="code" />
+        <result column="customer_user_id" property="customerUserId" />
+        <result column="customer_code" property="customerCode" />
+        <result column="contact_name" property="contactName" />
+        <result column="mobile_area_encode" property="mobileAreaEncode" />
+        <result column="country_name" property="countryName" />
+        <result column="country_code" property="countryCode" />
+        <result column="province_name" property="provinceName" />
+        <result column="province_code" property="provinceCode" />
+        <result column="city_name" property="cityName" />
+        <result column="city_code" property="cityCode" />
+        <result column="district_name" property="districtName" />
+        <result column="district_code" property="districtCode" />
+        <result column="contact_mobile" property="contactMobile" />
+        <result column="address" property="address" />
+        <result column="postal_code" property="postalCode" />
+        <result column="is_default" property="isDefault" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        code, customer_user_id, customer_code, contact_name, mobile_area_encode, country_name, country_code, province_name, province_code, city_name, city_code, district_name, district_code, contact_mobile, address, postal_code, is_default
+    </sql>
+</mapper>

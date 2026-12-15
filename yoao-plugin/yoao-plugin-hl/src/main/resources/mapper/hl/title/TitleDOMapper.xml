@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.TitleMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.TitleDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="title_stem_name" property="titleStemName" />
+        <result column="title_type" property="titleType" />
+        <result column="analysis" property="analysis" />
+        <result column="kernel_keyword" property="kernelKeyword" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, title_stem_name, title_type, title_stem_ectype, answer, tag, option, analysis
+    </sql>
+    <select id="titlePage" resultType="com.yoao.plugin.hl.dto.title.dto.TitleDTO">
+        SELECT
+        t.code as titleCode,
+        t.title_versions_code as titleVersionsCode,
+        t.title_stem_name as titleStemName,
+        t.title_type as titleType,
+        t.create_time as gmtCreate,
+        t.update_time as gmtModified,
+        t.fill_title_type as fillTitleType,
+        t.create_by as createBy,
+        t.update_by as updateBy,
+        t.belong_group as belongGroup,
+        pd.callTimes as callTimes,
+        COALESCE(pca.answerTime,0) as answerTime,
+        COALESCE(tpca.tureNum,0) as tureNum,
+        COALESCE((tpca.tureNum * 100 * 100 / pca.answerTime), 0) AS accuracy
+        from t_title t
+        LEFT JOIN (
+        SELECT title_code, SUM(callTimes) AS callTimes
+        FROM (
+        SELECT tpd.title_code, COUNT(DISTINCT paper_code) AS callTimes
+        FROM t_paper_dtl tpd
+        LEFT JOIN t_paper p ON tpd.paper_code = p.code
+        WHERE tpd.paper_code like 'SJ%'
+        AND tpd.paper_versions_code = p.paper_versions_code AND p.deleted = 0
+        GROUP BY tpd.title_code
+
+--         UNION ALL
+--
+--         SELECT tpd.title_code, COUNT(DISTINCT paper_code) AS callTimes
+--         FROM t_paper_dtl tpd
+--         LEFT JOIN t_vote v ON tpd.paper_code = v.code
+--         WHERE tpd.paper_code like 'WJ%'
+--         AND tpd.paper_versions_code = v.vote_versions_code AND v.deleted = 0
+--         GROUP BY tpd.title_code
+
+        UNION ALL
+
+        SELECT svd.title_code, COUNT(DISTINCT survey_vote_code) AS callTimes
+        FROM t_survey_vote_dtl svd
+        LEFT JOIN t_survey_vote sv ON svd.survey_vote_code = sv.code
+        WHERE svd.survey_vote_versions_code = sv.survey_vote_versions_code AND sv.deleted = 0
+        GROUP BY svd.title_code
+        ) AS combined
+        GROUP BY title_code
+        ) pd ON pd.title_code = t.code
+        LEFT JOIN (
+        SELECT title_code,COUNT(1) AS answerTime
+        FROM t_paper_customer_answer
+        where deleted = 0
+        GROUP BY title_code
+        ) pca ON pca.title_code = t.code
+        LEFT JOIN(
+        SELECT COUNT(1) as tureNum ,pca.title_code
+        FROM t_paper_customer_answer pca
+        WHERE pca.deleted = 0
+        AND EXISTS (SELECT 1
+        FROM t_paper_dtl
+        WHERE pca.score = score
+        AND pca.paper_versions_code = paper_versions_code)
+        GROUP BY title_code
+        )tpca on tpca.title_code = t.code
+        where t.deleted = 0
+        <!-- 手动选题过滤掉"投票题,问题" -->
+        <choose>
+            <when test="params.isManualChoiceTitle != null and params.isManualChoiceTitle != '' and params.isManualChoiceTitle == 'yes_no_yes'">
+                AND t.title_type IN
+                ('117029714144748888897285'
+                ,'117029714267928888123163'
+                ,'117029714415628888653190'
+                ,'117029714555998888572884'
+                ,'117029714703588888244909')
+            </when>
+            <otherwise>
+                AND t.title_type IN
+                ('117029714144748888897285'
+                ,'117029714267928888123163'
+                ,'117029714415628888653190'
+                ,'117029714555998888572884'
+                ,'117029714703588888244909'
+                ,'117029714830198888302483'
+                ,'117110936675808888170060')
+            </otherwise>
+        </choose>
+        <if test="params.existTitleCodes != null and params.existTitleCodes.size() > 0">
+            AND t.code NOT IN
+            <foreach collection="params.existTitleCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.titleCodes != null and params.titleCodes.size() > 0">
+            AND t.code IN
+            <foreach collection="params.titleCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.titleTypes != null and params.titleTypes.length > 0">
+            AND t.title_type IN
+            <foreach collection="params.titleTypes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.titleCode !=null and params.titleCode != ''">
+            and  t.code = #{params.titleCode}
+        </if>
+        <if test="params.createBy !=null and params.createBy != ''">
+            and  t.create_by = #{params.createBy}
+        </if>
+        <if test="params.belongGroup !=null and params.belongGroup != ''">
+            and  t.belong_group = #{params.belongGroup}
+        </if>
+        <if test="params.updateBy !=null and params.updateBy != ''">
+            and  t.update_by = #{params.updateBy}
+        </if>
+        <if test="params.titleStemName != null and params.titleStemName != ''">
+            AND t.title_stem_name LIKE CONCAT('%',#{params.titleStemName},'%')
+        </if>
+        <if test="params.callTimesBegin != null">
+            AND pd.callTimes &gt;= #{params.callTimesBegin}
+        </if>
+        <if test="params.callTimesEnd != null">
+            AND pd.callTimes &lt;= #{params.callTimesEnd}
+        </if>
+        <if test="params.gmtCreateBegin != null">
+            AND t.create_time &gt;= #{params.gmtCreateBegin}
+        </if>
+        <if test="params.gmtCreateEnd != null">
+            AND t.create_time &lt;= #{params.gmtCreateEnd}
+        </if>
+        <if test="params.gmtModifiedBegin != null">
+            AND t.update_time &gt;= #{params.gmtModifiedBegin}
+        </if>
+        <if test="params.gmtModifiedEnd != null">
+            AND t.update_time &lt;= #{params.gmtModifiedEnd}
+        </if>
+        <if test="params.accuracyBegin != null">
+            AND (tpca.tureNum *100*100 / pca.answerTime) &gt;= #{params.accuracyBegin}
+        </if>
+        <if test="params.accuracyEnd != null">
+            AND (tpca.tureNum *100*100 / pca.answerTime) &lt;= #{params.accuracyEnd}
+        </if>
+        GROUP BY
+        t.code,
+        t.title_versions_code,
+        t.title_stem_name,
+        t.title_type,
+        t.create_by,
+        t.update_by,
+        t.belong_group,
+        t.create_time,
+        t.update_time,
+        t.fill_title_type,
+        pd.callTimes,
+        tpca.tureNum,
+        pca.answerTime
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">ASC</when>
+                <otherwise>DESC</otherwise>
+            </choose>
+        </if>
+    </select>
+    <select id="listUsernames" resultType="com.yoao.plugin.hl.vo.title.ListUsernamesResp">
+        select * from sys_user where deleted = 0 and status = 1
+        <if test="allUserIds != null and allUserIds != ''">
+            AND id IN
+            <foreach collection="allUserIds" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+    </select>
+    <select id="getCustomerInfo" resultType="com.yoao.plugin.hl.vo.title.GetCustomerKeyInfoFeignResp">
+        SELECT id as customerId,
+               name as customerName,
+               code as customerCode,
+               phone,
+               head_img as headImg
+        from crm_customer cc WHERE cc.deleted = 0
+        <if test="customerCodes != null and customerCodes.size() > 0">
+            AND code IN
+            <foreach collection="customerCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+    </select>
+    <select id="getCustomerCodeByIdList" resultType="java.lang.String">
+        SELECT code
+        from crm_customer cc WHERE cc.deleted = 0
+        <if test="customerUserIdList != null and customerUserIdList.size() > 0">
+            AND id IN
+            <foreach collection="customerUserIdList" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+    </select>
+    <select id="getCustomerCodeListByName" resultType="java.lang.String">
+        SELECT code
+        from crm_customer cc WHERE cc.deleted = 0
+        <if test="customerName != null and customerName != ''">
+            AND cc.name LIKE CONCAT('%',#{customerName},'%')
+        </if>
+    </select>
+    <select id="getCustomerCodesByMobiles" resultType="java.lang.String">
+        SELECT code
+        from crm_customer cc WHERE cc.deleted = 0
+        <if test="mobile != null and mobile != ''">
+            AND cc.phone = #{mobile}
+        </if>
+    </select>
+
+    <select id="getDictNameCodeByParentCode" resultType="java.util.LinkedHashMap">
+        SELECT name AS name,
+               code AS code
+        FROM sys_dict
+        WHERE deleted = 0
+          AND status = 1
+          AND parent_code = #{parentCode}
+        ORDER BY sort_order ASC, code ASC
+    </select>
+
+</mapper>

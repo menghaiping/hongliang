@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.SurveyVoteCustomerAnswerMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.SurveyVoteCustomerAnswerDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="survey_vote_customer_code" property="surveyVoteCustomerCode" />
+        <result column="title_code" property="titleCode" />
+        <result column="title_versions_code" property="titleVersionsCode" />
+        <result column="customer_answer" property="customerAnswer" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        create_by, update_by, code, survey_vote_customer_code, title_code, title_versions_code, customer_answer
+    </sql>
+    <select id="getOptionScoreInfo" resultType="com.yoao.plugin.hl.dto.title.dto.OptionScoreInfoDTO">
+        SELECT DISTINCT t1.title_option_code as titleOptionCode,
+                        t1.score as optionScore,
+                        t2.calculate_type as calculateType,
+                        t2.title_full_mark as titleFullMark,
+                        t1.title_code as titleCode,
+                        t1.title_versions_code as titleVersionsCode,
+                        COALESCE(t4.allLoseScore, 0) AS allLoseScore
+        FROM t_survey_vote_dtl_option t1
+                 INNER JOIN t_survey_vote_dtl t2 ON t1.title_versions_code = t2.title_versions_code
+                                AND t1.survey_vote_versions_code = t2.survey_vote_versions_code
+                                AND t2.deleted = 0
+                 INNER JOIN t_survey_vote_customer t3 ON t1.survey_vote_versions_code = t3.survey_vote_versions_code
+                                AND t3.deleted = 0
+                 LEFT JOIN (
+            SELECT
+                SUM(title_full_mark) AS allLoseScore,
+                survey_vote_versions_code
+            FROM t_survey_vote_dtl
+            WHERE deleted = 0
+              AND calculate_type IN ('117787449864468888402491', '117787449985738888519505')
+            GROUP BY survey_vote_versions_code
+        ) t4 ON t4.survey_vote_versions_code = t1.survey_vote_versions_code
+        WHERE t1.deleted = 0
+          AND t3.code = #{surveyVoteCustomerCode}
+
+    </select>
+
+</mapper>

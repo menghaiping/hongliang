@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.payment.PaymentConfigMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.boot.pay.entity.PaymentConfigEntity">
+        <result column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="name" property="name"/>
+        <result column="payment_mode_type" property="paymentModeType"/>
+        <result column="charset" property="charset"/>
+        <result column="sign_type" property="signType"/>
+        <result column="ccy" property="ccy"/>
+        <result column="mch_id" property="mchId"/>
+        <result column="app_id" property="appId"/>
+        <result column="app_key" property="appKey"/>
+        <result column="gw_url" property="gwUrl"/>
+        <result column="refund_url" property="refundUrl"/>
+        <result column="verify_url" property="verifyUrl"/>
+        <result column="return_url" property="returnUrl"/>
+        <result column="notify_url" property="notifyUrl"/>
+        <result column="public_key" property="publicKey"/>
+        <result column="private_key" property="privateKey"/>
+        <result column="cert_path" property="certPath"/>
+        <result column="cert_password" property="certPassword"/>
+        <result column="extend_params" property="extendParams"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="service_type" property="serviceType"/>
+        <result column="income_bank" property="incomeBank"/>
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        gmt_create,
+        gmt_modified,
+        is_delete,
+        code, name, payment_mode_type, charset, sign_type, ccy, mch_id, app_id, app_key, gw_url, refund_url, verify_url, return_url, notify_url, public_key, private_key, cert_path, cert_password, extend_params, create_by, update_by,service_type,income_bank
+    </sql>
+
+    <select id="getPaymentModeList" resultType="com.yoao.plugin.hl.vo.payment.GetPaymentModeListResp">
+        select payment_mode_type,
+               name as "paymentName",
+               code as "paymentConfigCode",
+               payment_logo
+        from t_Payment_config
+        where deleted = 0
+    </select>
+</mapper>

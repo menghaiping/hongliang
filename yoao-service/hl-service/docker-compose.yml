@@ -1,0 +1,30 @@
+services:
+  hl-service:
+    build:
+      context: ${HL_BUILD_CONTEXT:-./build}
+      dockerfile: Dockerfile
+    image: hl-service:latest
+    container_name: hl-service
+    restart: unless-stopped
+    env_file:
+      - ${ENV_FILE:-.env.test}
+    environment:
+      SPRING_APPLICATION_NAME: hl-service
+      JAVA_OPTS: >-
+        -Xms512m
+        -Xmx1024m
+        -Dfile.encoding=UTF-8
+        -Duser.timezone=Asia/Shanghai
+        -Dyoao.plugin.dir=/app/plugins
+    ports:
+      - "9010:9010"
+    volumes:
+      - ./plugins:/app/plugins
+      - /opt/web/logs:/app/logs
+    networks:
+      - unified-network
+
+networks:
+  unified-network:
+    external: true
+    name: unified-network

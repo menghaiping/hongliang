@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.PaperCustomerAnswerMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.PaperCustomerAnswerDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="paper_code" property="paperCode" />
+        <result column="customer_code" property="customerCode" />
+        <result column="customer_user_id" property="customerUserId" />
+        <result column="title_code" property="titleCode" />
+        <result column="title_versions_code" property="titleVersionsCode" />
+        <result column="score" property="score" />
+        <result column="paper_customer_code" property="paperCustomerCode" />
+        <result column="paper_versions_code" property="paperVersionsCode" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, paper_code, customer_code, customer_user_id, title_code, title_versions_code, score,paper_customer_code,paper_versions_code
+    </sql>
+    <select id="myAnswerCard" resultType="com.yoao.plugin.hl.dto.title.dto.CheckPaperCustomerInfoDTO">
+        select
+            pca.id,
+            pca.title_code as titleCode,
+            pca.title_versions_code as titleVersionsCode,
+            pca.customer_code as customerCode,
+            pc.submit_time as submitTime,
+            pv.status,
+--             pv.score,
+            pv.paper_code as paperCode,
+            pv.is_again_answer as isAgainAnswer,
+            pv.relevance_recommend_study_type as relevanceRecommendStudyType,
+            pc.create_time as gmtCreate,
+            pc.use_time as useTime,
+            pv.code as paperVersionsCode,
+            pv.is_answer_show_score as isAnswerShowScore,
+            tpv.code as newPaperVersionsCode,
+            tpv.is_again_answer as newIsAgainAnswer,
+            pd.score  as titleScore,
+            pd.sort,
+            pd.exchange_code as exchangeCode,
+            pca.comment,
+            pc.entrance_code as entranceCode,
+            pc.comment_customer_code as commentCustomerCode,
+            pc.comment_identity_name as commentIdentityName,
+            pca.paper_versions_code as currentPaperVersionsCode,
+            pv.title_template_url as titleTemplateUrl,
+            pv.title_template_name as titleTemplateName,
+            pv.choose_title_type as chooseTitleType,
+            pv.paper_name as paperName,
+            case when pc.is_excellent = 'yes_no_yes' then 'yes_no_yes' else 'yes_no_no'end as isExcellent
+        from t_paper_customer_answer pca
+                 left join t_paper_versions pv on pv.code = pca.paper_versions_code and pv.deleted = 0
+                 left join t_paper_customer pc on pc.code = pca.paper_customer_code and pc.deleted = 0
+                 LEFT JOIN t_paper_dtl pd ON pd.paper_versions_code = pca.paper_versions_code
+            and pd.title_versions_code = pca.title_versions_code and pd.deleted = 0
+                 LEFT JOIN (SELECT code,paper_code,is_again_answer,
+                                   ROW_NUMBER() OVER (PARTITION BY paper_code ORDER BY create_time DESC) AS rn
+                            FROM t_paper_versions
+                            WHERE deleted = 0) tpv ON tpv.paper_code = pca.paper_code AND tpv.rn = 1
+        where pca.deleted = 0
+          and CASE
+                  WHEN pv.choose_title_type = '117811528269778888327675' THEN
+                      EXISTS (
+                          SELECT 1 FROM t_paper_dtl_customer_random
+                          WHERE deleted = 0
+                            AND pca.title_versions_code = title_versions_code
+                            AND pca.paper_customer_code = paper_customer_code
+                      )
+                  ELSE TRUE
+            END
+          and pca.paper_customer_code =#{params.paperCustomerCode}
+        order by pd.sort ASC
+    </select>
+
+</mapper>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.onlineStudy.OnlineStudyOperatingRecordMapper">
+
+    <!-- 按用户 id 批量查询用户名与编码（用于操作记录展示 姓名(编码)） -->
+    <select id="selectUsernameAndCodeById" resultType="com.yoao.plugin.hl.vo.onlineStudy.SysUserInfoView">
+        SELECT id   AS userId,
+               username,
+               code
+        FROM sys_user
+        WHERE deleted = 0
+          AND id IN
+        <foreach collection="operators" item="operator" open="(" separator="," close=")">
+            #{operator}
+        </foreach>
+    </select>
+</mapper>

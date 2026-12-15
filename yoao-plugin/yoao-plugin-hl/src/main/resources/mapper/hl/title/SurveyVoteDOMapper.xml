@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.SurveyVoteMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.SurveyVoteDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="vote_name" property="voteName" />
+        <result column="survey_vote_versions_code" property="surveyVoteVersionsCode" />
+        <result column="status" property="status" />
+        <result column="is_again_vote" property="isAgainVote" />
+        <result column="title_show" property="titleShow" />
+        <result column="vote_result" property="voteResult" />
+        <result column="vote_result_show" property="voteResultShow" />
+        <result column="is_configuration_user_identity" property="isConfigurationUserIdentity" />
+        <result column="poster_url" property="posterUrl" />
+        <result column="is_skip" property="isSkip" />
+        <result column="is_general_report" property="isGeneralReport" />
+        <result column="report_analyse" property="reportAnalyse" />
+        <result column="report_push" property="reportPush" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, vote_name, survey_vote_versions_code, status, is_again_vote, title_show, vote_result, vote_result_show, is_configuration_user_identity, poster_url, is_skip, is_general_report, report_analyse, report_push
+    </sql>
+    <select id="surveyVotePage" resultType="com.yoao.plugin.hl.dto.title.dto.SurveyVotePageDTO">
+        SELECT
+        sv.code AS surveyVoteCode,
+        sv.survey_vote_versions_code AS surveyVoteVersionsCode,
+        sv.vote_name AS voteName,
+        sv.is_skip AS isSkip,
+        sv.title_show AS titleShow,
+        sv.vote_result AS voteResult,
+        sv.is_general_report AS isGeneralReport,
+        sv.is_again_vote AS isAgainVote,
+        sv.is_configuration_user_identity AS isConfigurationUserIdentity,
+        sv.create_by AS createBy,
+        sv.create_time AS gmtCreate,
+        sv.update_time AS gmtModified,
+        sv.status,
+        COALESCE(svc.participantNum, 0) AS participantNum,
+        COALESCE(svc.participationCount, 0) AS participationCount,
+        COALESCE(svm.num1, 0) + COALESCE(svd.num2, 0) AS titleNum
+        FROM t_survey_vote sv
+        LEFT JOIN (
+        SELECT
+        survey_vote_versions_code,
+        COUNT(1) AS num1
+        FROM t_survey_vote_matrix
+        WHERE deleted = 0
+        GROUP BY survey_vote_versions_code
+        ) svm ON svm.survey_vote_versions_code = sv.survey_vote_versions_code
+        LEFT JOIN (
+        SELECT
+        survey_vote_versions_code,
+        COUNT(1) AS num2
+        FROM t_survey_vote_dtl
+        WHERE deleted = 0
+        AND belong_matrix_code IS NULL
+        GROUP BY survey_vote_versions_code
+        ) svd ON svd.survey_vote_versions_code = sv.survey_vote_versions_code
+        LEFT JOIN (SELECT count(DISTINCT customer_code) as participantNum,
+                          count(customer_code) as participationCount,
+                          survey_vote_code
+                   from t_survey_vote_customer WHERE deleted = 0 and is_submit = 'yes_no_yes'
+        GROUP BY survey_vote_code)svc on sv.code = svc.survey_vote_code
+        WHERE sv.deleted = 0
+        <if test="params.excludeCodes != null and params.excludeCodes != ''">
+            --          课中作业使用
+            AND sv.code NOT IN
+            <foreach collection="params.excludeCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.statusList != null and params.statusList != ''">
+            AND sv.status IN
+            <foreach collection="params.statusList" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.surveyVoteCode !=null and params.surveyVoteCode != ''">
+            and  sv.code = #{params.surveyVoteCode}
+        </if>
+        <if test="params.voteName != null and params.voteName != ''">
+            AND sv.vote_name LIKE CONCAT('%',#{params.voteName},'%')
+        </if>
+        <if test="params.gmtModifiedBegin != null">
+            AND sv.update_time &gt;= #{params.gmtModifiedBegin}
+        </if>
+        <if test="params.gmtModifiedEnd != null">
+            AND sv.update_time &lt;= #{params.gmtModifiedEnd}
+        </if>
+        <if test="params.titleNumBegin != null">
+            AND COALESCE(svm.num1, 0) + COALESCE(svd.num2, 0) &gt;= #{params.titleNumBegin}
+        </if>
+        <if test="params.titleNumEnd != null">
+            AND COALESCE(svm.num1, 0) + COALESCE(svd.num2, 0) &lt;= #{params.titleNumEnd}
+        </if>
+        <if test="params.answerNumBegin != null">
+            AND COALESCE(svc.participantNum, 0) &gt;= #{params.answerNumBegin}
+        </if>
+        <if test="params.answerNumEnd != null">
+            AND COALESCE(svc.participantNum, 0) &lt;= #{params.answerNumEnd}
+        </if>
+        <if test="params.participationCountBegin != null">
+            AND COALESCE(svc.participationCount, 0) &gt;= #{params.participationCountBegin}
+        </if>
+        <if test="params.participationCountEnd != null">
+            AND COALESCE(svc.participationCount, 0) &lt;= #{params.participationCountEnd}
+        </if>
+        <if test="params.gmtCreateBegin != null">
+            AND sv.create_time &gt;= #{params.gmtCreateBegin}
+        </if>
+        <if test="params.gmtCreateEnd != null">
+            AND sv.create_time &lt;= #{params.gmtCreateEnd}
+        </if>
+        ORDER BY sv.create_time DESC
+
+    </select>
+    <select id="customerVoteStatsPage"
+            resultType="com.yoao.plugin.hl.dto.title.dto.CustomerVoteStatsPageDTO">
+        <include refid="customerVoteSql"/>
+    </select>
+    <select id="beginSurveyVote" resultType="com.yoao.plugin.hl.entity.title.SurveyVoteDO">
+        select sv.* from t_survey_vote sv
+        where sv.deleted = 0
+          and EXISTS(select 1 from t_survey_vote_versions svv where svv.survey_vote_code = sv.code and svv.deleted = 0 and svv.code = #{surveyVoteVersionCode})
+    </select>
+
+    <sql id="customerVoteSql">
+        SELECT
+        tsvc.code AS surveyVoteCustomerCode,
+        tsvc.survey_vote_code AS surveyVoteCode,
+        tsvc.survey_vote_versions_code AS surveyVoteVersionsCode,
+        tsvc.customer_code AS customerCode,
+        tsvc.customer_user_id AS customerUserId,
+        tsvc.user_time AS userTime,
+        tsvc.score AS totalScore,
+        tsvc.entrance_code AS entranceCode,
+        tsvc.entrance_source AS entranceSource,
+        tsvc.terminal_code AS terminalCode,
+        tsvc.share_customer_code AS shareCustomerCode,
+        tsvc.share_customer_user_id AS shareCustomerUserId,
+        tsvc.submit_time AS submitTime,
+        (
+            -- 无矩阵的问题答题数
+            (
+        SELECT COUNT(1)
+        FROM t_survey_vote_dtl tsdvd
+        WHERE tsdvd.survey_vote_versions_code = tsvc.survey_vote_versions_code
+        AND tsdvd.deleted = 0
+        AND tsdvd.belong_matrix_code IS NULL
+        AND EXISTS (
+            SELECT 1
+            FROM t_survey_vote_customer_answer tszvca
+            WHERE tszvca.survey_vote_customer_code = tsvc.code
+              AND tszvca.deleted = 0
+              AND tszvca.title_versions_code = tsdvd.title_versions_code
+            )
+        )
+                +
+                -- 有矩阵的问题答题数（只要矩阵下有一个题目已答就算）
+                (
+                SELECT COUNT(DISTINCT tsdvd_mat.belong_matrix_code)
+                FROM t_survey_vote_dtl tsdvd_mat
+                WHERE tsdvd_mat.survey_vote_versions_code = tsvc.survey_vote_versions_code
+                  AND tsdvd_mat.deleted = 0
+                  AND tsdvd_mat.belong_matrix_code IS NOT NULL
+                  AND EXISTS (
+                      SELECT 1
+                      FROM t_survey_vote_customer_answer tszvca_mat
+                      WHERE tszvca_mat.survey_vote_customer_code = tsvc.code
+                        AND tszvca_mat.deleted = 0
+                        AND tszvca_mat.title_versions_code = tsdvd_mat.title_versions_code
+                      )
+                )
+            ) AS answerNum
+        FROM t_survey_vote_customer tsvc
+        WHERE tsvc.deleted = 0
+        AND tsvc.is_submit = 'yes_no_yes'
+        <if test="params.surveyVoteCode != null and params.surveyVoteCode != ''">
+            AND tsvc.survey_vote_code = #{params.surveyVoteCode}
+        </if>
+        <if test="params.customerCode != null and params.customerCode != ''">
+            AND tsvc.customer_code = #{params.customerCode}
+        </if>
+        <if test="params.shareCustomerCode != null and params.shareCustomerCode != ''">
+            AND tsvc.share_customer_code = #{params.shareCustomerCode}
+        </if>
+        <if test="params.submitTimeBegin != null">
+            AND tsvc.submit_time &gt;= #{params.submitTimeBegin}
+        </if>
+        <if test="params.submitTimeEnd != null">
+            AND tsvc.submit_time &lt;= #{params.submitTimeEnd}
+        </if>
+        <if test="params.entranceCode != null and params.entranceCode != ''">
+            AND tsvc.entrance_code = #{params.entranceCode}
+        </if>
+        <if test="params.customerManagerManCode != null and params.customerManagerManCode != ''">
+            AND cb.belong_employee_code = #{params.customerManagerManCode}
+        </if>
+        order by tsvc.submit_time desc
+    </sql>
+    <select id="uaSurveyVoteList" resultType="com.yoao.plugin.hl.dto.title.dto.UaPaperOrVoteListDTO">
+        SELECT
+        '2' AS type,
+        sv.code AS code,
+        svv.code AS versionsCode,
+        sv.vote_name AS name,
+        COALESCE(svm.num1, 0) + COALESCE(svd.num2, 0) AS titleNum,
+        NULL AS score,
+        sv.status AS status,
+        sv.update_time AS gmtModified,
+        NULL AS belongGroup,
+        NULL AS testType
+        FROM t_survey_vote sv
+        INNER JOIN t_survey_vote_versions svv ON svv.code = sv.survey_vote_versions_code AND svv.deleted = 0
+        LEFT JOIN (
+        SELECT survey_vote_versions_code, COUNT(1) AS num1
+        FROM t_survey_vote_matrix
+        WHERE deleted = 0
+        GROUP BY survey_vote_versions_code
+        ) svm ON svm.survey_vote_versions_code = svv.code
+        LEFT JOIN (
+        SELECT survey_vote_versions_code, COUNT(1) AS num2
+        FROM t_survey_vote_dtl
+        WHERE deleted = 0
+        AND belong_matrix_code IS NULL
+        GROUP BY survey_vote_versions_code
+        ) svd ON svd.survey_vote_versions_code = svv.code
+        WHERE sv.deleted = 0
+        AND sv.status = '117605199542148888340898'
+        AND sv.mini_category = #{params.miniCategory}
+        <if test="params.paperOrSurveyVoteName != null and params.paperOrSurveyVoteName != ''">
+            AND sv.vote_name LIKE CONCAT('%', #{params.paperOrSurveyVoteName}, '%')
+        </if>
+        ORDER BY sv.update_time DESC
+    </select>
+</mapper>

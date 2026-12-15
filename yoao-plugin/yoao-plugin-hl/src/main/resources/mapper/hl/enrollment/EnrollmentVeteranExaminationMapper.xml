@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentVeteranExaminationMapper">
+
+    <!-- 分页查询退役士兵考查列表 -->
+    <select id="getVeteranExaminationPage" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentVeteranExaminationEntity">
+        SELECT
+            id,
+            school_code AS schoolCode,
+            school_name AS schoolName,
+            school_type AS schoolType,
+            major_code AS majorCode,
+            major_name AS majorName,
+            examination_category AS examinationCategory,
+            examination_category_code AS examinationCategoryCode,
+            plan_count AS planCount,
+            duration_years AS durationYears,
+            tuition_fee AS tuitionFee,
+            remark,
+            year
+        FROM enrollment_veteran_examination
+        WHERE deleted = 0
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+        <if test="params.schoolName != null and params.schoolName != ''">
+            AND school_name LIKE CONCAT('%', #{params.schoolName}, '%')
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND major_name LIKE CONCAT('%', #{params.majorName}, '%')
+        </if>
+        <if test="params.examinationCategory != null and params.examinationCategory != ''">
+            AND examination_category LIKE CONCAT('%', #{params.examinationCategory}, '%')
+        </if>
+        <if test="params.schoolType != null and params.schoolType != ''">
+            AND school_type = #{params.schoolType}
+        </if>
+        ORDER BY school_name ASC, major_name ASC, year DESC
+    </select>
+
+    <!-- 查询考查类别列表（用于筛选） -->
+    <select id="getExaminationCategoryList" resultType="java.lang.String">
+        SELECT DISTINCT examination_category
+        FROM enrollment_veteran_examination
+        WHERE deleted = 0
+        <if test="year != null">
+            AND year = #{year}
+        </if>
+        AND examination_category IS NOT NULL
+        ORDER BY examination_category
+    </select>
+
+    <!-- 查询院校名称列表（用于自动补全） -->
+    <select id="getSchoolNameList" resultType="java.lang.String">
+        SELECT DISTINCT school_name
+        FROM enrollment_veteran_examination
+        WHERE deleted = 0
+        <if test="schoolName != null and schoolName != ''">
+            AND school_name LIKE CONCAT('%', #{schoolName}, '%')
+        </if>
+        ORDER BY school_name ASC
+        LIMIT 20
+    </select>
+
+    <!-- 查询专业名称列表（用于自动补全） -->
+    <select id="getMajorNameList" resultType="java.lang.String">
+        SELECT DISTINCT major_name
+        FROM enrollment_veteran_examination
+        WHERE deleted = 0
+        <if test="majorName != null and majorName != ''">
+            AND major_name LIKE CONCAT('%', #{majorName}, '%')
+        </if>
+        ORDER BY major_name ASC
+        LIMIT 20
+    </select>
+
+    <!-- 查询退役士兵考查统计 -->
+    <select id="getVeteranExaminationStatistics" resultType="java.util.Map">
+        SELECT
+            COUNT(*) AS totalRecords,
+            COUNT(DISTINCT school_name) AS schoolCount,
+            COUNT(DISTINCT major_name) AS majorCount,
+            COUNT(DISTINCT examination_category) AS categoryCount,
+            SUM(plan_count) AS totalPlanCount
+        FROM enrollment_veteran_examination
+        WHERE deleted = 0
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+        <if test="params.schoolType != null and params.schoolType != ''">
+            AND school_type = #{params.schoolType}
+        </if>
+    </select>
+
+    <!--
+        该专业（归一基名后）有数据的年度，页面年度下拉框用。
+        专业名会带「(师范)」「（学制三年）」这类后缀，且同一专业在不同后缀下分行了，
+        所以一律先用 regexp_replace 去掉括号后缀再比较。
+    -->
+    <select id="getVeteranYearsByMajor" resultType="java.lang.Integer">
+        SELECT DISTINCT year
+        FROM enrollment_veteran_examination
+        WHERE deleted = 0
+          AND regexp_replace(major_name, '[（(].*$', '') = #{majorName}
+        ORDER BY year DESC
+    </select>
+
+    <!-- 某年度某专业基名的全部考查行（备注里的「牵头高校：XXX」也带出来） -->
+    <select id="getVeteranExamRows" resultType="com.yoao.plugin.hl.vo.enrollment.VeteranExamRow">
+        SELECT school_code AS schoolCode, school_name AS schoolName, school_type AS schoolType,
+               major_name AS majorName, examination_category AS examinationCategory,
+               examination_category_code AS examinationCategoryCode, plan_count AS planCount, remark
+        FROM enrollment_veteran_examination
+        WHERE deleted = 0 AND year = #{year}
+          AND regexp_replace(major_name, '[（(].*$', '') = #{majorName}
+        ORDER BY school_name ASC
+    </select>
+
+    <!-- 院校字典（牵头高校只存在于备注文本，代码与性质要回字典补） -->
+    <select id="getVeteranSchoolDict" resultType="com.yoao.plugin.hl.vo.enrollment.VeteranExamRow">
+        SELECT school_code AS schoolCode, school_name AS schoolName, school_type AS schoolType
+        FROM enrollment_school
+        WHERE deleted = 0 AND school_name = #{schoolName}
+        ORDER BY year DESC
+        LIMIT 1
+    </select>
+
+    <!-- 考查方案文档链接（documents 表没有逻辑删除列） -->
+    <select id="getExamPlanUrl" resultType="java.lang.String">
+        SELECT download_url
+        FROM documents
+        WHERE data_year = #{year} AND document_type = 'soldier_assessment'
+          AND download_url IS NOT NULL
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <!-- ==================== 导入 ==================== -->
+
+    <!--
+        导入批量写入：按 (year, school_code, major_name, examination_category_code) upsert。
+        唯一索引 uk_ve_school_major_year_code 带 WHERE deleted = 0，ON CONFLICT 必须带同样的谓词才能命中。
+        school_code / examination_category_code 在服务层已校成必填，否则 NULL 在唯一索引里互不相等，
+        同一行每导一次就多一条。
+    -->
+    <insert id="upsertImportBatch">
+        INSERT INTO enrollment_veteran_examination
+            (school_code, school_name, school_type, major_code, major_name, examination_category,
+             examination_category_code, plan_count, duration_years, tuition_fee, remark, year,
+             create_time, update_time, create_by, update_by, deleted)
+        VALUES
+        <foreach collection="list" item="it" separator=",">
+            (#{it.schoolCode}, #{it.schoolName}, #{it.schoolType}, #{it.majorCode}, #{it.majorName},
+             #{it.examinationCategory}, #{it.examinationCategoryCode}, #{it.planCount},
+             #{it.durationYears}, #{it.tuitionFee}, #{it.remark}, #{it.year},
+             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, #{operator}, #{operator}, 0)
+        </foreach>
+        ON CONFLICT (year, school_code, major_name, examination_category_code) WHERE deleted = 0
+        DO UPDATE SET
+            school_name              = EXCLUDED.school_name,
+            school_type              = EXCLUDED.school_type,
+            major_code               = EXCLUDED.major_code,
+            examination_category     = EXCLUDED.examination_category,
+            plan_count               = EXCLUDED.plan_count,
+            duration_years           = EXCLUDED.duration_years,
+            tuition_fee              = EXCLUDED.tuition_fee,
+            remark                   = EXCLUDED.remark,
+            update_by                = EXCLUDED.update_by,
+            update_time              = CURRENT_TIMESTAMP
+    </insert>
+
+    <!-- 已经存在的业务键，用来区分本次是新增还是更新 -->
+    <select id="selectKeysByYear" resultType="java.lang.String">
+        SELECT CONCAT(year, '|', school_code, '|', major_name, '|', examination_category_code)
+        FROM enrollment_veteran_examination
+        WHERE deleted = 0
+          AND year = #{year}
+    </select>
+
+    <!-- 模板底稿：优先取目标年度之前的最新年度，若目标年度就是最早的一年则退回全表最新年度 -->
+    <select id="selectTemplateRows"
+            resultType="com.yoao.plugin.hl.dto.enrollment.EnrollmentVeteranExaminationImportRow">
+        SELECT
+            school_code AS schoolCode,
+            school_name AS schoolName,
+            school_type AS schoolType,
+            major_code AS majorCode,
+            major_name AS majorName,
+            examination_category AS examinationCategory,
+            examination_category_code AS examinationCategoryCode,
+            plan_count AS planCount,
+            duration_years AS durationYears,
+            tuition_fee AS tuitionFee,
+            remark,
+            year
+        FROM enrollment_veteran_examination
+        WHERE deleted = 0
+          AND year = COALESCE(
+                (SELECT MAX(year) FROM enrollment_veteran_examination
+                  WHERE deleted = 0
+                  <if test="year != null">AND year &lt; #{year}</if>),
+                (SELECT MAX(year) FROM enrollment_veteran_examination WHERE deleted = 0))
+        ORDER BY school_code, major_name, examination_category_code
+    </select>
+
+</mapper>

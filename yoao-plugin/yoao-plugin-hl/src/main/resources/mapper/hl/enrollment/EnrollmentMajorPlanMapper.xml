@@ -1,0 +1,362 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentMajorPlanMapper">
+
+    <!--
+      数据源说明：
+      enrollment_major_plan 是「招生年度 × 院校 × 考试专业类别」粒度的招生计划，
+      来自官方招生计划 PDF（ETL v2 第 2 步建表并灌数，2024/2025 共 3836 行）。
+      enrollment_school_major 的 normal_plan/veteran_plan/total_plan/tuition_fee 等列
+      因粒度不匹配（1 个类别代号对应多个国标专业）不可回填，故计划类查询一律走本表。
+      方言说明：本库为 PostgreSQL，Map 返回类型的列别名必须加双引号，
+      否则 PG 会把 schoolType 折叠成 schooltype，前端按驼峰取值为 undefined。
+    -->
+
+    <sql id="planFilter">
+        AND p.deleted = 0
+        <if test="params.year != null">
+            AND p.data_year = #{params.year}
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND p.major_name LIKE '%' || #{params.majorName} || '%'
+        </if>
+        <if test="params.schoolName != null and params.schoolName != ''">
+            AND p.school_name LIKE '%' || #{params.schoolName} || '%'
+        </if>
+        <if test="params.schoolType != null and params.schoolType != ''">
+            AND <include refid="schoolTypeDisplay"/> = #{params.schoolType}
+        </if>
+        <if test="params.examCategoryCode != null and params.examCategoryCode != ''">
+            AND p.exam_category_code = #{params.examCategoryCode}
+        </if>
+        <if test="params.recruitCode != null and params.recruitCode != ''">
+            AND p.recruit_code = #{params.recruitCode}
+        </if>
+        <if test="params.planType != null and params.planType != ''">
+            AND p.plan_type = #{params.planType}
+        </if>
+        <!-- includeXxx = 0 表示前端勾掉了该类计划，直接按行排除，合计也随之减少 -->
+        <if test="params.includeNormal != null and params.includeNormal == 0">
+            AND p.plan_type &lt;&gt; 'normal'
+        </if>
+        <if test="params.includeVeteran != null and params.includeVeteran == 0">
+            AND p.plan_type &lt;&gt; 'veteran'
+        </if>
+        <if test="params.includePoverty != null and params.includePoverty == 0">
+            AND p.plan_type &lt;&gt; 'poverty'
+        </if>
+    </sql>
+
+    <!--
+      公办/民办口径统一：计划表 2023 年有 58 行、2024 年有 87 行 school_type 为空，
+      直接取列会让门户页「公办」标签空白，也会让按公办/民办筛选漏掉这些行。
+      回退顺序：本表值 → 院校字典按教育部代码（字典只有 2025/2026 两年度快照，
+      故 2023/2024 靠 code 回退）→ 院校字典按校名（部分行 school_code 为空）。
+      实测仍会留 145 行无值（2023:58、2024:87），全部来自郑州轻工业大学与河南警察学院：
+      两所在 enrollment_school 里没有记录，2025/2026 也已停招，无处回退，
+      只能靠数据中心补录院校字典，不是接口能解决的。
+    -->
+    <sql id="schoolTypeDisplay">
+        COALESCE(NULLIF(p.school_type, ''),
+                 (SELECT es.school_type FROM enrollment_school es
+                   WHERE es.deleted = 0
+                     AND NULLIF(p.school_code, '') IS NOT NULL
+                     AND es.school_code = p.school_code
+                     AND NULLIF(es.school_type, '') IS NOT NULL
+                   ORDER BY es.year DESC LIMIT 1),
+                 (SELECT es.school_type FROM enrollment_school es
+                   WHERE es.deleted = 0 AND es.school_name = p.school_name
+                     AND NULLIF(es.school_type, '') IS NOT NULL
+                   ORDER BY es.year DESC LIMIT 1))
+    </sql>
+
+    <!--
+      专业名清洗：计划表把学制写进了专业名括注，且三种写法混用
+      （「针灸推拿学(学制三年)」「临床医学(学制3年）」「建筑学(学制3年)」），
+      学制本身另有 duration_years 列，所以展示前统一剥掉括注，兼容半角/全角右括号。
+    -->
+    <sql id="majorNameDisplay">
+        trim(regexp_replace(p.major_name, '[\(（]\s*学制[^\)）]*[\)）]', '', 'g'))
+    </sql>
+
+    <!-- 学费/住宿费展示值：优先数值列（去掉多余的 .00），否则回退源表原文 -->
+    <sql id="tuitionDisplay">
+        COALESCE(
+            CASE WHEN MAX(p.tuition_per_year) IS NOT NULL
+                     THEN trim(regexp_replace(MAX(p.tuition_per_year)::text, '\.00$', ''))
+            END,
+            MAX(p.tuition_text)
+        )
+    </sql>
+
+    <sql id="accommodationDisplay">
+        COALESCE(
+            CASE WHEN MAX(p.min_accommodation_per_year) IS NOT NULL
+                     THEN trim(regexp_replace(MAX(p.min_accommodation_per_year)::text, '\.00$', ''))
+            END,
+            MAX(p.accommodation_text)
+        )
+    </sql>
+
+    <!-- 后台管理：招生计划明细，一行 = 年度 × 招生院校代号 × 类别 × 计划类型 -->
+    <select id="getPlanPage" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentMajorPlanEntity">
+        SELECT
+            p.id,
+            p.data_year,
+            p.plan_type,
+            p.recruit_code,
+            p.school_code,
+            p.school_name,
+            p.school_type,
+            p.exam_category_code,
+            p.major_name,
+            p.plan_count,
+            p.duration_years,
+            p.tuition_per_year,
+            p.min_accommodation_per_year,
+            p.tuition_text,
+            p.accommodation_text,
+            p.address,
+            p.phone,
+            p.website,
+            p.remark,
+            p.source_document_id,
+            p.source_page,
+            p.source_row,
+            p.parser_version,
+            p.is_manual_edited
+        FROM enrollment_major_plan p
+        WHERE 1 = 1
+        <include refid="planFilter"/>
+        ORDER BY p.data_year DESC, p.school_name ASC, p.exam_category_code ASC, p.plan_type ASC
+    </select>
+
+    <!-- 门户：同一年度同一院校同一类别的普通/退役/建档立卡合并为一行（对应响应体的三个计划列）。
+         majorName 已剔除「(学制三年)」括注，与 queryByMajorRows / getMajorList 保持同一口径。
+         这四个计划列直接对 plan_count 求和，是权威值；与 enrollment_school_major 里那份
+         已降级只读的派生副本无关，所以用专属 VO GetEnrollmentMajorPlanPageResp，不再借用名单表的响应体。 -->
+    <select id="getMajorPlanPage" resultType="com.yoao.plugin.hl.vo.enrollment.GetEnrollmentMajorPlanPageResp">
+        SELECT
+            MIN(p.id) AS id,
+            p.data_year AS year,
+            COALESCE(MAX(NULLIF(p.school_code, '')), MAX(p.recruit_code)) AS schoolCode,
+            MAX(p.school_name) AS schoolName,
+            MAX(<include refid="schoolTypeDisplay"/>) AS schoolType,
+            p.exam_category_code AS majorCode,
+            MAX(<include refid="majorNameDisplay"/>) AS majorName,
+            MAX(p.duration_years) AS durationYears,
+            COALESCE(SUM(CASE WHEN p.plan_type = 'normal' THEN p.plan_count END), 0) AS normalPlan,
+            COALESCE(SUM(CASE WHEN p.plan_type = 'veteran' THEN p.plan_count END), 0) AS veteranPlan,
+            COALESCE(SUM(CASE WHEN p.plan_type = 'poverty' THEN p.plan_count END), 0) AS povertyPlan,
+            COALESCE(SUM(p.plan_count), 0) AS totalPlan,
+            <include refid="tuitionDisplay"/> AS tuitionFee,
+            <include refid="accommodationDisplay"/> AS accommodationFee,
+            MAX(p.address) AS studyLocation,
+            MAX(p.remark) AS remark
+        FROM enrollment_major_plan p
+        WHERE 1 = 1
+        <include refid="planFilter"/>
+        GROUP BY p.data_year, p.school_name, p.exam_category_code
+        ORDER BY
+            CASE MAX(p.school_type)
+                WHEN '公办' THEN 1
+                WHEN '民办' THEN 2
+                ELSE 3
+            END,
+            COALESCE(SUM(p.plan_count), 0) DESC,
+            p.school_name ASC
+    </select>
+
+    <!--
+      门户页「院校招生计划查询」：一行 = 专业类别 × 计划类型。
+      与 getMajorPlanPage 的区别：不把三种计划合并成三列，而是按 plan_type 展开成三行
+      （页面就是「针灸推拿学 116人 / 退役士兵 54人 / 建档立卡 4人」逐行展示），
+      所以额外带出 planType；排序按类别代号 + 计划类型固定序
+      （直接按 plan_type 字母序会变成 normal → poverty → veteran，与页面「普通→退役→建档立卡」不一致，故用 CASE）。
+    -->
+    <select id="getSchoolPlanPage" resultType="com.yoao.plugin.hl.vo.enrollment.GetEnrollmentSchoolMajorPlanRowResp">
+        SELECT
+            MIN(p.id) AS id,
+            p.data_year AS year,
+            COALESCE(MAX(NULLIF(p.school_code, '')), MAX(p.recruit_code)) AS schoolCode,
+            MAX(p.school_name) AS schoolName,
+            MAX(<include refid="schoolTypeDisplay"/>) AS schoolType,
+            p.exam_category_code AS majorCode,
+            MAX(<include refid="majorNameDisplay"/>) AS majorName,
+            MAX(p.major_name) AS majorNameRaw,
+            MAX(p.duration_years) AS durationYears,
+            p.plan_type AS planType,
+            COALESCE(SUM(p.plan_count), 0) AS planCount,
+            <include refid="tuitionDisplay"/> AS tuitionFee,
+            <include refid="accommodationDisplay"/> AS accommodationFee,
+            MAX(p.address) AS studyLocation,
+            MAX(p.remark) AS remark
+        FROM enrollment_major_plan p
+        WHERE 1 = 1
+        <include refid="planFilter"/>
+        GROUP BY p.data_year, p.school_name, p.exam_category_code, p.plan_type
+        ORDER BY
+            p.exam_category_code ASC,
+            CASE p.plan_type
+                WHEN 'normal' THEN 1
+                WHEN 'veteran' THEN 2
+                WHEN 'poverty' THEN 3
+                ELSE 9
+            END,
+            MAX(p.major_name) ASC
+    </select>
+
+    <!--
+      门户页「专业招生计划查询」：一行 = 院校 × 类别 × 计划类型。
+      与 getMajorPlanPage 的区别：不把三种计划合并成三列，而是按 plan_type 展开成多行
+      （页面就是「商丘学院 39人 / 商丘学院【建档立卡】1人」逐行展示），
+      所以额外带出 planType。排序＝公办优先 → 校名 → 计划类型固定序（普通→退役→建档立卡）。
+    -->
+    <select id="getMajorPlanRows" resultType="com.yoao.plugin.hl.vo.enrollment.GetEnrollmentSchoolMajorPlanRowResp">
+        SELECT
+            MIN(p.id) AS id,
+            p.data_year AS year,
+            COALESCE(MAX(NULLIF(p.school_code, '')), MAX(p.recruit_code)) AS schoolCode,
+            MAX(p.school_name) AS schoolName,
+            MAX(<include refid="schoolTypeDisplay"/>) AS schoolType,
+            p.exam_category_code AS majorCode,
+            MAX(<include refid="majorNameDisplay"/>) AS majorName,
+            MAX(p.major_name) AS majorNameRaw,
+            MAX(p.duration_years) AS durationYears,
+            p.plan_type AS planType,
+            COALESCE(SUM(p.plan_count), 0) AS planCount,
+            <include refid="tuitionDisplay"/> AS tuitionFee,
+            <include refid="accommodationDisplay"/> AS accommodationFee,
+            MAX(p.address) AS studyLocation,
+            MAX(p.remark) AS remark
+        FROM enrollment_major_plan p
+        WHERE 1 = 1
+        <include refid="planFilter"/>
+        GROUP BY p.data_year, p.school_name, p.exam_category_code, p.plan_type
+        ORDER BY
+            CASE MAX(p.school_type)
+                WHEN '公办' THEN 1
+                WHEN '民办' THEN 2
+                ELSE 3
+            END,
+            p.school_name ASC,
+            CASE p.plan_type
+                WHEN 'normal' THEN 1
+                WHEN 'veteran' THEN 2
+                WHEN 'poverty' THEN 3
+                ELSE 9
+            END
+    </select>
+
+    <!-- 汇总统计：公办/民办 × 三种计划类型。
+         同样先在外层子查询把 school_type 回退完，避免 12 个 SUM 里各自再跑一遍回退子查询。 -->
+    <select id="getMajorPlanSummary" resultType="com.yoao.plugin.hl.vo.enrollment.EnrollmentSchoolMajorSummaryVO">
+        SELECT
+            COALESCE(SUM(CASE WHEN t.school_type = '公办' AND t.plan_type = 'normal' THEN t.plan_count END), 0) AS publicNormal,
+            COALESCE(SUM(CASE WHEN t.school_type = '公办' AND t.plan_type = 'veteran' THEN t.plan_count END), 0) AS publicVeteran,
+            COALESCE(SUM(CASE WHEN t.school_type = '公办' AND t.plan_type = 'poverty' THEN t.plan_count END), 0) AS publicPoverty,
+            COALESCE(SUM(CASE WHEN t.school_type = '公办' THEN t.plan_count END), 0) AS publicTotal,
+            COALESCE(SUM(CASE WHEN t.school_type = '民办' AND t.plan_type = 'normal' THEN t.plan_count END), 0) AS privateNormal,
+            COALESCE(SUM(CASE WHEN t.school_type = '民办' AND t.plan_type = 'veteran' THEN t.plan_count END), 0) AS privateVeteran,
+            COALESCE(SUM(CASE WHEN t.school_type = '民办' AND t.plan_type = 'poverty' THEN t.plan_count END), 0) AS privatePoverty,
+            COALESCE(SUM(CASE WHEN t.school_type = '民办' THEN t.plan_count END), 0) AS privateTotal,
+            COALESCE(SUM(CASE WHEN t.plan_type = 'normal' THEN t.plan_count END), 0) AS totalNormal,
+            COALESCE(SUM(CASE WHEN t.plan_type = 'veteran' THEN t.plan_count END), 0) AS totalVeteran,
+            COALESCE(SUM(CASE WHEN t.plan_type = 'poverty' THEN t.plan_count END), 0) AS totalPoverty,
+            COALESCE(SUM(t.plan_count), 0) AS grandTotal
+        FROM (
+            SELECT
+                <include refid="schoolTypeDisplay"/> AS school_type,
+                p.plan_type,
+                p.plan_count
+            FROM enrollment_major_plan p
+            WHERE 1 = 1
+            <include refid="planFilter"/>
+        ) t
+    </select>
+
+    <!-- 院校分布：按办学性质统计招生院校数与计划总量。
+         先在外层子查询把 school_type 回退完，再分组 —— 若直接在 GROUP BY 里写回退子查询，
+         PG 对「GROUP BY 表达式引用未分组列」会报错。 -->
+    <select id="getMajorPlanDistribution" resultType="java.util.Map">
+        SELECT
+            COALESCE(NULLIF(t.school_type, ''), '未知') AS "schoolType",
+            COUNT(DISTINCT t.school_name) AS "schoolCount",
+            COUNT(DISTINCT t.recruit_code) AS "recruitCount",
+            COALESCE(SUM(t.plan_count), 0) AS "totalPlan"
+        FROM (
+            SELECT
+                <include refid="schoolTypeDisplay"/> AS school_type,
+                p.school_name,
+                p.recruit_code,
+                p.plan_count
+            FROM enrollment_major_plan p
+            WHERE 1 = 1
+            <include refid="planFilter"/>
+        ) t
+        GROUP BY COALESCE(NULLIF(t.school_type, ''), '未知')
+        ORDER BY
+            CASE COALESCE(NULLIF(t.school_type, ''), '未知')
+                WHEN '公办' THEN 1
+                WHEN '民办' THEN 2
+                ELSE 3
+            END
+    </select>
+
+    <!-- 学费区间：本表学费已是 NUMERIC，无需再从「5000元/年」这类文本里抠数字 -->
+    <select id="getMajorPlanTuitionRange" resultType="java.util.Map">
+        SELECT
+            MIN(p.tuition_per_year) AS "minTuition",
+            MAX(p.tuition_per_year) AS "maxTuition",
+            ROUND(AVG(p.tuition_per_year), 0) AS "avgTuition",
+            COUNT(*) AS "sampleCount",
+            MIN(p.min_accommodation_per_year) AS "minAccommodation",
+            MAX(p.min_accommodation_per_year) AS "maxAccommodation"
+        FROM enrollment_major_plan p
+        WHERE 1 = 1
+          AND p.tuition_per_year IS NOT NULL
+        <include refid="planFilter"/>
+    </select>
+
+    <!-- 专业名下拉：与展示口径一致（剥掉学制括注），并按年度过滤 ——
+         各年度招生专业集合不同，不传 year 会给出该年度查不到任何计划的选项。 -->
+    <select id="getPlanMajorNameList" resultType="java.lang.String">
+        SELECT DISTINCT <include refid="majorNameDisplay"/> AS major_name
+        FROM enrollment_major_plan p
+        WHERE p.deleted = 0
+          AND p.major_name IS NOT NULL
+          AND p.major_name &lt;&gt; ''
+        <if test="year != null">
+            AND p.data_year = #{year}
+        </if>
+        <if test="majorName != null and majorName != ''">
+            AND p.major_name LIKE '%' || #{majorName} || '%'
+        </if>
+        ORDER BY major_name ASC
+        LIMIT 20
+    </select>
+
+    <select id="getPlanSchoolNameList" resultType="java.lang.String">
+        SELECT DISTINCT school_name
+        FROM enrollment_major_plan
+        WHERE deleted = 0
+          AND school_name IS NOT NULL
+          AND school_name &lt;&gt; ''
+        <if test="year != null">
+            AND data_year = #{year}
+        </if>
+        <if test="schoolName != null and schoolName != ''">
+            AND school_name LIKE '%' || #{schoolName} || '%'
+        </if>
+        ORDER BY school_name ASC
+        LIMIT 20
+    </select>
+
+    <select id="getPlanYearList" resultType="java.lang.Integer">
+        SELECT DISTINCT data_year
+        FROM enrollment_major_plan
+        WHERE deleted = 0
+        ORDER BY data_year DESC
+    </select>
+
+</mapper>

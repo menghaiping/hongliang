@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.category.CategoryDisplayProductMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.category.CategoryDisplayProductEntity">
+        <result column="id" property="id"/>
+        <result column="product_code" property="productCode"/>
+        <result column="product_type" property="productType"/>
+        <result column="category_display_code" property="categoryDisplayCode"/>
+        <result column="tree_encode" property="treeEncode"/>
+        <result column="sort_no" property="sortNo"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+    </resultMap>
+
+    <select id="pageQueryCategoryEntity" resultType="com.yoao.plugin.hl.vo.category.CategoryDisplayProductDTO">
+        SELECT tcdp.product_code AS productCode,
+        tcdp.product_type AS productType,
+        tcdp.category_display_code AS categoryDisplayCode,
+        tcdp.tree_encode AS categoryEncode,
+        tcdp.sort_no AS sortNo,
+        tcdp.create_by AS createBy,
+        tcdp.update_by AS updateBy
+        FROM t_category_display_product tcdp
+        WHERE tcdp.deleted = 0
+        <if test="params.categoryCode != null and params.categoryCode != ''">
+            AND tcdp.category_display_code = #{params.categoryCode}
+        </if>
+        <if test="params.productCode != null and params.productCode != ''">
+            AND tcdp.product_code = #{params.productCode}
+        </if>
+        <if test="params.productType != null and params.productType != ''">
+            AND tcdp.product_type = #{params.productType}
+        </if>
+        <if test="params.categoryDisplayConfigCode != null and params.categoryDisplayConfigCode != ''">
+            AND tcdp.category_display_code IN (
+            SELECT tcd.code FROM t_category_display tcd
+            WHERE tcd.deleted = 0
+            AND tcd.category_display_config_code = #{params.categoryDisplayConfigCode}
+            )
+        </if>
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">
+                    ASC
+                </when>
+                <otherwise>
+                    DESC
+                </otherwise>
+            </choose>
+        </if>
+    </select>
+
+    <select id="getCategoryListByProduct" resultType="com.yoao.plugin.hl.vo.category.CodeAndNameDTO">
+        SELECT
+        DISTINCT
+        tcd.code,tcd.category_name AS name
+        FROM t_category_display_product tcdp
+        LEFT JOIN t_category_display tcd ON tcdp.category_display_code = tcd.code AND tcd.deleted = 0
+        WHERE tcdp.deleted = 0 AND tcdp.product_code IN
+        <foreach item="item" index="index" collection="list" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+        AND tcd.code NOTNULL AND tcd.category_name NOTNULL
+    </select>
+
+    <select id="getProductCodeByCategoryDisplayProductCode" resultType="java.lang.String">
+        SELECT tcdp.product_code
+        FROM t_category_display_product tcdp
+        WHERE tcdp.deleted = 0
+        <if test="categoryDisplayConfigCode != null and categoryDisplayConfigCode != ''">
+            AND tcdp.category_display_code IN (
+            SELECT tcd.code
+            FROM t_category_display tcd
+            WHERE tcd.deleted = 0 AND tcd.category_display_config_code = #{categoryDisplayConfigCode}
+            )
+        </if>
+        <if test="categoryDisplayCode != null and categoryDisplayCode != ''">
+            AND tcdp.category_display_code = #{categoryDisplayCode}
+        </if>
+    </select>
+
+
+    <select id="getProductCodeByCategoryDisplayConfigCode"
+            resultType="com.yoao.plugin.hl.entity.category.CategoryDisplayProductEntity">
+        SELECT tcdp.product_code,tcdp.product_type,tcdp.category_display_code
+        FROM t_category_display_product tcdp
+        WHERE tcdp.deleted = 0
+        <if test="categoryDisplayConfigCode != null and categoryDisplayConfigCode != ''">
+            AND tcdp.category_display_code IN (
+            SELECT tcd.code
+            FROM t_category_display tcd
+            WHERE tcd.deleted = 0 AND tcd.category_display_config_code = #{categoryDisplayConfigCode}
+            )
+        </if>
+        <if test="categoryDisplayCode != null and categoryDisplayCode != ''">
+            AND tcdp.category_display_code IN(
+            WITH RECURSIVE r AS (
+            SELECT
+            s1.code
+            FROM t_category_display s1
+            WHERE code = #{categoryDisplayCode}
+            AND s1.deleted = 0
+            UNION ALL
+            SELECT s2.code FROM t_category_display s2,r
+            WHERE s2.parent_code = r.code
+            AND s2.deleted = 0
+            )
+            SELECT *
+            FROM r
+            )
+        </if>
+    </select>
+
+    <update id="deleteBySynchronizationType">
+        UPDATE t_category_display_product
+        SET deleted = 1,
+        update_time = NOW()
+        WHERE id IN (
+        SELECT tcdp.id
+        FROM t_category_display_product tcdp
+        LEFT JOIN t_category_display tcd
+        ON tcd.code = tcdp.category_display_code AND tcd.deleted = 0
+        LEFT JOIN t_category_display_config tcdc
+        ON tcdc.code = tcd.category_display_config_code AND tcdc.deleted = 0
+        WHERE tcdp.deleted = 0
+        AND(
+
+        <!--分销产品库删除需要保留基础展示关联类目-->
+        <if test="type == '116339501552258888909835'">
+            <choose>
+                <when test="type != null and type != ''">
+                    (tcdc.category_biz_type = #{type}
+                    AND tcdp.product_code IN
+                    <foreach item="item" index="index" collection="list" open="(" separator="," close=")">
+                        #{item}
+                    </foreach>
+                    )
+                </when>
+                <otherwise>
+                    (tcdp.tree_encode like '%>%' AND tcdp.product_code IN
+                    <foreach item="item" index="index" collection="list" open="(" separator="," close=")">
+                        #{item}
+                    </foreach>
+                    )
+                </otherwise>
+            </choose>
+        </if>
+        <!--其余产品按照原有逻辑-->
+        <if test="type != '116339501552258888909835'">
+            (
+            <if test="type != null and type != ''">
+                tcdc.category_biz_type = #{type} AND
+            </if>
+            tcdp.product_code IN
+            <foreach item="item" index="index" collection="list" open="(" separator="," close=")">
+                #{item}
+            </foreach>
+            )
+            OR (tcdp.tree_encode like '%>%' AND tcdp.product_code IN
+            <foreach item="item" index="index" collection="list" open="(" separator="," close=")">
+                #{item}
+            </foreach>
+            )
+        </if>
+        ))
+    </update>
+
+    <select id="getCategoryDisplayByProductCode"
+            resultType="com.yoao.plugin.hl.vo.category.GetCategoryDisplayByProductCodeDTO">
+        SELECT
+        tcdp.product_code AS productCode,
+        tcd.code AS categoryCode,
+        tcd.category_name AS name,
+        tcd.path_name AS pathName,
+        tcdc.code AS categoryConfigCode,
+        tcdc.name AS categoryConfigName
+        FROM t_category_display_product tcdp
+        LEFT JOIN t_category_display tcd ON tcd.code = tcdp.category_display_code AND tcd.deleted = 0 AND
+        tcdp.deleted = 0
+        LEFT JOIN t_category_display_config tcdc ON tcdc.code = tcd.category_display_config_code AND tcdc.deleted = 0
+        WHERE tcdp.deleted = 0
+        AND tcdp.product_code IN
+        <foreach item="item" index="index" collection="list" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+        ORDER BY tcdc.code,tcd.code
+    </select>
+</mapper>

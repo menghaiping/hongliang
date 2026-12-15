@@ -1,0 +1,90 @@
+spring:
+  devtools:
+    restart:
+      poll-interval: 2s
+      quiet-period: 2s
+      additional-paths:
+        - yoao-plugin/yoao-plugin-system/target/classes
+        - yoao-plugin/yoao-plugin-customer/target/classes
+        - ../yoao-plugin/yoao-plugin-system/target/classes
+        - ../yoao-plugin/yoao-plugin-customer/target/classes
+  data:
+    redis:
+      host: ${REDIS_HOST:10.110.0.174}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:dOaqLO9fdjYI6oe}
+      database: ${REDIS_DATABASE:6}
+      timeout: 5s
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+          max-wait: 3s
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://admin:ytGyOStIPJBnUQR@10.110.0.174:27017/hl?authSource=hl}
+
+  mail:
+    host: smtp.163.com
+    port: 465
+    username: ${MAIL_USERNAME:charlielujc@163.com}
+    password: ${MAIL_PASSWORD:FEgtK36T5AecqptZ}
+    protocol: smtp
+    default-encoding: UTF-8
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.ssl.enable: true
+      mail.smtp.ssl.required: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+rocketmq:
+  name-server: ${ROCKETMQ_NAME_SERVER:10.110.0.174:9876}
+  producer:
+    group: ${ROCKETMQ_PRODUCER_GROUP:hl-service-producer}
+    send-message-timeout: 5000
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:YoaoClawbotAdminJwtSecretKey-2026-ForSystem}
+    ttl-minutes: ${JWT_TTL_MINUTES:480}
+    refresh-ttl-minutes: ${JWT_REFRESH_TTL_MINUTES:10080}
+  auth:
+    app-clients:
+      - app-id: ${APP_CLIENT_WEB_ID:hl-web}
+        app-secret: ${APP_CLIENT_WEB_SECRET:hl-web-secret}
+        account: ${APP_CLIENT_WEB_ACCOUNT:admin}
+        token-ttl-minutes: ${APP_CLIENT_WEB_TOKEN_TTL_MINUTES:0}
+      - app-id: ${APP_CLIENT_OPEN_ID:hl-open}
+        app-secret: ${APP_CLIENT_OPEN_SECRET:hl-open-secret}
+        account: ${APP_CLIENT_OPEN_ACCOUNT:admin}
+        token-ttl-minutes: ${APP_CLIENT_OPEN_TOKEN_TTL_MINUTES:0}
+  datasource:
+    dynamic:
+      primary: master
+      datasource:
+        master:
+          driver-class-name: org.postgresql.Driver
+          url: ${DB_MASTER_URL:jdbc:postgresql://10.110.0.174:5432/hl}
+          username: ${DB_MASTER_USERNAME:root}
+          password: ${DB_MASTER_PASSWORD:meUMO6NQlGGMW2}
+          maximum-pool-size: 10
+          minimum-idle: 2
+        log:
+          driver-class-name: org.postgresql.Driver
+          url: ${DB_LOG_URL:jdbc:postgresql://10.110.0.174:5432/hl}
+          username: ${DB_LOG_USERNAME:root}
+          password: ${DB_LOG_PASSWORD:meUMO6NQlGGMW2}
+          maximum-pool-size: 10
+          minimum-idle: 2
+  plugin:
+    dev-reload:
+      enabled: true
+      poll-interval-ms: 1500
+      quiet-period-ms: 1200
+
+logging:
+  level:
+    root: ${LOG_ROOT_LEVEL:INFO}
+    com.yoao: ${LOG_APP_LEVEL:DEBUG}

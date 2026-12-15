@@ -1,0 +1,115 @@
+server:
+  port: 9010
+
+spring:
+  main:
+    allow-circular-references: true
+  application:
+    name: hl-service
+  sql:
+    init:
+      mode: never
+      schema-locations: classpath:db/schema.sql
+      data-locations: classpath:db/data.sql
+  jackson:
+    default-property-inclusion: non_null
+  messages:
+    basename: messages,ValidationMessages
+    encoding: UTF-8
+  servlet:
+    multipart:
+      max-file-size: 1GB      # 单个文件大小限制
+      max-request-size: 1GB   # 整个请求总大小限制（包含多个文件）
+  datasource:
+    hikari:
+      # 1. 连接超时：保持30秒，不要拉长，避免请求堆积
+      connection-timeout: 30000
+      # 2. 连接校验超时
+      validation-timeout: 5000
+      # 3. 关键修改：禁用空闲回收（让连接池保持恒定大小）
+      idle-timeout: 0
+      # 4. 连接最大存活时间：设为比 PGSQL 的 tcp_keepalives_idle 短
+      #    PGSQL 默认 tcp_keepalives_idle = 7200000（2小时），建议设 10-15 分钟
+      max-lifetime: 600000  # 10分钟（600秒）
+      # 5. 根据你的业务并发量调整（建议从 20 开始）
+      maximum-pool-size: 20
+      # 6. 关键：让最小空闲数等于最大连接数，避免池子缩放
+      minimum-idle: 20
+      # 7. PGSQL 专用：开启连接泄露检测（调试阶段）
+      leak-detection-threshold: 30000  # 30秒未归还连接则打印警告日志
+      # 8. PGSQL 专用：连接测试查询（轻量级）
+      connection-test-query: "SELECT 1"
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  global-config:
+    enable-sql-runner: true
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  configuration:
+    map-underscore-to-camel-case: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  file:
+    path: ${LOG_PATH:logs/${spring.application.name}}
+  level:
+    root: ${LOG_ROOT_LEVEL:INFO}
+    com.yoao: ${LOG_APP_LEVEL:INFO}
+
+app:
+  auth:
+    captcha-enabled: true
+  mobile-service:
+    base-url: http://localhost:8091
+  websocket:
+    endpoint: /ws
+    allowed-origins: "*"
+    heartbeat-seconds: 30
+    enable-sockjs: false
+  bootstrap:
+    enabled: false
+  redis:
+    key-prefix: hl
+    token-ttl-minutes: 480
+    permission-ttl-minutes: 60
+    cache-null-values: false
+  rocketmq:
+    enabled: true
+    default-topic: hl-service-topic
+    default-tag: default
+  mongo:
+    enabled: true
+    audit-collection: operation_logs
+report:
+  enabled: true
+  datasource:
+    url: jdbc:postgresql://10.110.0.174:5432/hl
+    username: root
+    password: meUMO6NQlGGMW2
+    driver-class-name: org.postgresql.Driver
+  redis:
+    host: 10.110.0.174
+    port: 6379
+    password: ${REDIS_PASSWORD:dOaqLO9fdjYI6oe}
+    database: 6
+  sso:
+    enabled: true
+    validate-url: http://localhost:9010/api/auth/checkToken
+    token-header: Authorization
+    user-id-field: userId
+  brand:
+    app-name: 宏亮报表中心
+    app-subtitle: 企业数据可视化平台
+    page-title: 宏亮数据中心
+    logo-url: https://minio.kddplus.com/hongliang/favicon.png
+    favicon-url: https://minio.kddplus.com/hongliang/favicon.png
+#    home-background-url: /customer-brand/home.jpg
+    copyright: © 宏亮专升本
+  database:
+    platform: postgresql

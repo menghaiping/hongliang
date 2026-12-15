@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.reading.ReadingDailyManuscriptMapper">
+
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.reading.ReadingDailyManuscript">
+        <result column="daily_code" property="dailyCode" />
+        <result column="manuscript_code" property="manuscriptCode" />
+        <result column="sort" property="sort" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        daily_code, manuscript_code, sort
+    </sql>
+    <select id="getReadingDailyManuscript"
+            resultType="com.yoao.plugin.hl.vo.reading.ReadingDailyManuscriptView">
+        SELECT
+            rdm.manuscript_code AS manuscriptCode,
+            rm.title AS manuscriptName,
+            rdm.sort,
+            rdm.daily_code AS dailyCode
+        FROM
+            t_reading_daily_manuscript rdm
+                INNER JOIN
+            t_reading_manuscript rm ON rdm.manuscript_code = rm.code AND rm.deleted = 0
+        WHERE
+            rdm.deleted = 0
+          AND rdm.daily_code in
+        <foreach collection="codeList" item="code" open="(" separator="," close=")">
+            #{code}
+        </foreach>
+    </select>
+</mapper>

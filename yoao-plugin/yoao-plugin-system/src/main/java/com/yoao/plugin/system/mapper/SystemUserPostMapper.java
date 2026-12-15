@@ -1,0 +1,9 @@
+package com.yoao.plugin.system.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.yoao.plugin.system.entity.SystemUserPost;
+import org.apache.ibatis.annotations.Mapper;
+
+@Mapper
+public interface SystemUserPostMapper extends BaseMapper<SystemUserPost> {
+}

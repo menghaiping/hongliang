@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.order.OrderDtlMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.order.OrderDtlEntity">
+        <result column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="order_code" property="orderCode"/>
+        <result column="order_trade_code" property="orderTradeCode"/>
+        <result column="product_name" property="productName"/>
+        <result column="product_code" property="productCode"/>
+        <result column="product_type" property="productType"/>
+        <result column="buy_num" property="buyNum"/>
+        <result column="buy_price" property="buyPrice"/>
+        <result column="unit_price" property="unitPrice"/>
+        <result column="due_total_amount" property="dueTotalAmount"/>
+        <result column="real_total_amount" property="realTotalAmount"/>
+        <result column="discounts_total_amount" property="discountsTotalAmount"/>
+        <result column="buyer_customer_user_id" property="buyerCustomerUserId"/>
+        <result column="buyer_customer_code" property="buyerCustomerCode"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="product_img" property="productImg"/>
+    </resultMap>
+</mapper>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.PaperDtlMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.PaperDtlDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="paper_code" property="paperCode" />
+        <result column="title_code" property="titleCode" />
+        <result column="paper_versions_code" property="paperVersionsCode" />
+        <result column="score" property="score" />
+        <result column="sort" property="sort" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, paper_code, title_code, versions_code, score, sort
+    </sql>
+    <select id="getTitleStatisticsInfo"
+            resultType="com.yoao.plugin.hl.dto.title.dto.TitleStatisticsInfoDTO">
+        select pd.score,
+               pd.title_code as titleCode,
+               pd.title_versions_code as titleVersionsCode,
+               pd.paper_versions_code as paperVersionsCode,
+               pd.sort,
+               pd.exchange_code as exchangeCode,
+               tv.title_type as titleType,
+               tv.title_stem_name as titleStemName,
+               tv.analysis,
+               tv.kernel_keyword as kernelKeyword
+        from t_paper_dtl pd
+                 left join t_title_versions tv on pd.title_versions_code = tv.code and tv.deleted = 0
+        where pd.deleted = 0
+        <if test="params.paperCode !=null and params.paperCode != ''">
+            and pd.paper_code = #{params.paperCode}
+        </if>
+        <if test="params.paperVersionsCode !=null and params.paperVersionsCode != ''">
+            and pd.paper_versions_code = #{params.paperVersionsCode}
+        </if>
+    </select>
+    <select id="checkVoteAnswerData" resultType="com.yoao.plugin.hl.dto.title.dto.VoteCustomerInfoDTO">
+        select pd.title_versions_code as titleVersionsCode,
+               pd.title_code as titleCode,
+               pd.sort,
+               tv.title_stem_name as titleStemName,
+               tv.title_type as titleType
+        from t_paper_dtl pd
+        LEFT JOIN(
+        SELECT title_stem_name,code,title_type
+        FROM t_title_versions
+        where deleted =0
+        )tv on tv.code = pd.title_versions_code
+        where pd.deleted = 0
+        <if test="params.voteVersionsCode !=null and params.voteVersionsCode != ''">
+            and pd.paper_versions_code = #{params.voteVersionsCode}
+        </if>
+        <if test="params.voteCode !=null and params.voteCode != ''">
+            and pd.paper_code = #{params.voteCode}
+        </if>
+        ORDER BY pd.sort ASC
+    </select>
+
+</mapper>

@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.QuestionTrackingMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.QuestionTrackingDO">
+        <result column="id" property="id"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="deleted" property="deleted"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="code" property="code"/>
+        <result column="customer_code" property="customerCode"/>
+        <result column="customer_user_id" property="customerUserId"/>
+        <result column="status" property="status"/>
+        <result column="share_customer_code" property="shareCustomerCode"/>
+        <result column="share_customer_user_id" property="shareCustomerUserId"/>
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        create_by, update_by, code, customer_code, customer_user_id, status, share_customer_code, share_customer_user_id
+    </sql>
+    <select id="questionTrackingPage"
+            resultType="com.yoao.plugin.hl.dto.title.dto.QuestionTrackingPageDTO">
+        <include refid="questionTracking"></include>
+    </select>
+    <select id="questionTrackingPageList"
+            resultType="com.yoao.plugin.hl.dto.title.dto.QuestionTrackingPageListDTO">
+        SELECT qt.code                                                   AS questionTrackingCode,
+               qt.customer_code                                          AS customerCode,
+               qt.create_time                                             AS submitTime,
+               qt.status,
+               qt.entrance_code                                          AS entranceCode,
+               qt.entrance_source                                        AS entranceSource,
+               COALESCE(qtd.endNum, 0) || '/' || COALESCE(qtd.allNum, 0) as schedule
+        FROM t_question_tracking qt
+                 LEFT JOIN (SELECT question_tracking_code,
+                                   COUNT(CASE WHEN status = 'yes_no_yes' THEN 1 END) AS endNum,
+                                   COUNT(*)                                                      AS allNum
+                            FROM t_question_tracking_dtl
+                            WHERE deleted = 0
+                            GROUP BY question_tracking_code) qtd ON qtd.question_tracking_code = qt.code
+        WHERE qt.deleted = 0
+        <if test="params.customerCodes != null and params.customerCodes.size()>0">
+            AND qt.customer_code IN
+            <foreach collection="params.customerCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.showType != null and params.showType != '' and params.showType == 2">
+            AND qt.share_customer_code is not null
+        </if>
+
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">ASC</when>
+                <otherwise>DESC</otherwise>
+            </choose>
+        </if>
+    </select>
+    <select id="exportQuestionTrackingQuestionDimensionalityTest"
+            resultType="com.yoao.plugin.hl.dto.title.dto.ExportQuestionTrackingQuestionDimensionalityListDTO">
+        select
+        CONCAT(qtd.question_tracking_code, '_', qtd.sort) AS subQuestionCode,
+        qtd.question_name as questionName,
+        qtd.flag_time as flagTime,
+        qtd.status,
+        qtd.remark,
+        qtd.question_tracking_code as questionTrackingCode,
+        qtd.flag_customer_code as flagCustomerCode
+        from t_question_tracking_dtl qtd
+        where qtd.deleted = 0
+        AND qtd.question_tracking_code IN
+        <foreach collection="params.questionTrackingCodes" item="item" index="index" separator="," open="(" close=")">
+            #{item}
+        </foreach>
+        ORDER  BY subQuestionCode DESC
+    </select>
+    <select id="myTestQuestionTrackingList"
+            resultType="com.yoao.plugin.hl.dto.title.dto.MyTestQuestionTrackingListDTO">
+        select qt.id,
+               qt.code          as questionTrackingCode,
+               qt.create_time as submitTime,
+               qt.entrance_code as relevanceProductCode,
+               qt.entrance_source as productType
+        from t_question_tracking qt
+        where qt.deleted = 0
+          and qt.customer_code = #{params.customerCode}
+        ORDER  BY qt.create_time  DESC
+    </select>
+    <select id="questionTrackingList"
+            resultType="com.yoao.plugin.hl.dto.title.dto.QuestionTrackingPageDTO">
+        <include refid="questionTracking"></include>
+    </select>
+
+    <select id="checkQuestionTrackingDetailUerLecturer"
+            resultMap="checkQuestionTrackingDetailUerLecturer_Map">
+        SELECT
+        tqt.status,
+        tqt.customer_code as customerCode,
+        tqt.code AS questionTrackingCode
+        FROM
+        t_question_tracking tqt
+        WHERE
+        tqt.deleted = 0
+        AND tqt.entrance_source = '117262079182418888490051'
+        AND tqt.entrance_code = #{params.lessonCode}
+        <if test="params.customerCodes != null and params.customerCodes.size() > 0">
+            AND tqt.customer_code IN
+            <foreach collection="params.customerCodes" item="item" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        order by tqt.update_time DESC
+    </select>
+
+    <select id="getSubQuestionTrackingInfoDTOList"
+            resultType="com.yoao.plugin.hl.dto.title.dto.SubQuestionTrackingInfoDTO">
+        SELECT
+        tqtd.status,
+        tqtd.question_name AS questionName,
+        tqtd.code AS subQuestionTrackingCode,
+        tqtd.question_tracking_code AS questionTrackingCode,
+        tqtd.sort
+        FROM
+        t_question_tracking_dtl tqtd
+        WHERE
+        tqtd.deleted = 0
+        AND tqtd.question_tracking_code = #{questionTrackingCode}
+    </select>
+
+    <select id="getCustomerTrackingTop" resultType="com.yoao.plugin.hl.dto.title.dto.GetQuestionTrackingTopDTO">
+        SELECT
+            t2.question_tracking_code,
+            t1.customer_code,
+            t2.question_name
+        FROM
+            t_question_tracking t1
+                LEFT JOIN t_question_tracking_dtl t2 ON t1.code = t2.question_tracking_code AND t2.deleted = 0
+        WHERE
+            t1.deleted = 0 and t1.entrance_code = #{lessonCode}
+    </select>
+    <select id="getCustomerAllQuestionByCourseCode" resultType="java.lang.String">
+        SELECT t1.question_name
+        FROM t_question_tracking_dtl t1
+                 INNER JOIN t_question_tracking t2 on t1.question_tracking_code = t2.code and t2.deleted = 0
+        WHERE t1.deleted = 0
+        and t2.customer_code = #{customerCode}
+        <if test="lessonCodes != null and lessonCodes.size() > 0">
+            AND t2.entrance_code IN
+            <foreach collection="lessonCodes" item="item" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        ORDER BY t1.create_time ASC
+    </select>
+
+    <resultMap id="checkQuestionTrackingDetailUerLecturer_Map" type="com.yoao.plugin.hl.dto.title.dto.CheckQuestionTrackingDetailUerLecturerDTO">
+        <result column="status" property="status"/>
+        <result column="customerCode" property="customerCode"/>
+        <result column="questionTrackingCode" property="questionTrackingCode"/>
+        <collection
+                property="subQuestionTrackingInfoDTOList"
+                javaType="java.util.List"
+                select="getSubQuestionTrackingInfoDTOList"
+        column="questionTrackingCode=questionTrackingCode"
+        />
+    </resultMap>
+
+    <sql id="questionTracking">
+    SELECT qt.code                       AS questionTrackingCode,
+    qt.customer_code              AS customerCode,
+    qt.share_customer_user_id             AS shareCustomerUserId,
+    qt.share_customer_code        AS shareCustomerCode,
+    qt.status,
+    qt.create_time                 AS submitTime,
+    qt.update_time               AS gmtModified,
+    qt.remark,
+    qt.entrance_source            AS entranceSource,
+    qt.entrance_code              AS entranceCode,
+    COALESCE(qtd.questionNum, 0) AS questionNum,
+    COALESCE(qtd.solveQuestionNum, 0) AS solveQuestionNum
+    FROM t_question_tracking qt
+    LEFT JOIN (SELECT COUNT(1) AS questionNum,question_tracking_code,
+    SUM(CASE WHEN status = 'yes_no_yes' THEN 1 ELSE 0 END) AS solveQuestionNum
+    FROM t_question_tracking_dtl
+    WHERE deleted = 0
+    GROUP BY question_tracking_code) qtd ON qtd.question_tracking_code = qt.code
+    where qt.deleted = 0
+    <if test="params.shareCustomerCodes != null and params.shareCustomerCodes.size()>0">
+        AND qt.share_customer_code IN
+        <foreach collection="params.shareCustomerCodes" item="item" index="index" separator="," open="(" close=")">
+            #{item}
+        </foreach>
+    </if>
+    <if test="params.questionTrackingCodes != null and params.questionTrackingCodes.size()>0">
+        AND qt.code IN
+        <foreach collection="params.questionTrackingCodes" item="item" index="index" separator="," open="(" close=")">
+            #{item}
+        </foreach>
+    </if>
+    <if test="params.questionTrackingCode !=null and params.questionTrackingCode != ''">
+        and  qt.code = #{params.questionTrackingCode}
+    </if>
+    <if test="params.customerCode !=null and params.customerCode != ''">
+        and  qt.customer_code = #{params.customerCode}
+    </if>
+    <if test="params.shareCustomerUserId !=null and params.shareCustomerUserId != ''">
+        and  qt.share_customer_user_id = #{params.shareCustomerUserId}
+    </if>
+    <if test="params.status !=null and params.status != ''">
+        and  qt.status = #{params.status}
+    </if>
+    <if test="params.gmtCreateBegin != null">
+        AND qt.create_time &gt;= #{params.gmtCreateBegin}
+    </if>
+    <if test="params.gmtCreateEnd != null">
+        AND qt.create_time &lt;= #{params.gmtCreateEnd}
+    </if>
+    <if test="params.gmtModifiedBegin != null">
+        AND qt.update_time &gt;= #{params.gmtModifiedBegin}
+    </if>
+    <if test="params.gmtModifiedEnd != null">
+        AND qt.update_time &lt;= #{params.gmtModifiedEnd}
+    </if>
+    order by qt.create_time desc NULLS LAST
+</sql>
+</mapper>

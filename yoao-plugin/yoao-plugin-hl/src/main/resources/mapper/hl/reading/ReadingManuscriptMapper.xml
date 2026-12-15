@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.reading.ReadingManuscriptMapper">
+
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.reading.ReadingManuscript">
+        <result column="code" property="code" />
+        <result column="title" property="title" />
+        <result column="author" property="author" />
+        <result column="content" property="content" />
+        <result column="cover_path" property="coverPath" />
+        <result column="status" property="status" />
+        <result column="reading_times" property="readingTimes" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        code, title, author, content, cover_path, status, reading_times
+    </sql>
+    <select id="page" resultType="com.yoao.plugin.hl.vo.reading.ReadingManuscriptView">
+        SELECT
+            rm.id,
+            rm.code,
+            rm.create_time AS createTime,
+            rm.title,
+            rm.author,
+            rm.content,
+            rm.cover_path AS coverPath,
+            rm.status,
+            rm.reading_times AS readingTimes
+        FROM
+            t_reading_manuscript rm
+        WHERE
+            rm.deleted = 0
+        <if test="req.code != null and req.code != ''">
+            AND rm.code = #{req.code}
+        </if>
+        <if test="req.title != null and req.title != ''">
+            AND rm.title LIKE CONCAT('%', #{req.title}, '%')
+        </if>
+        <if test="req.status != null and req.status != ''">
+            AND rm.status = #{req.status}
+        </if>
+        <if test="req.createTimeStart != null">
+            AND rm.create_time &gt;= #{req.createTimeStart}
+        </if>
+        <if test="req.createTimeEnd != null">
+            AND rm.create_time &lt;= #{req.createTimeEnd}
+        </if>
+        <if test="req.excludeCodes != null and req.excludeCodes.size() > 0">
+            AND rm.code NOT IN
+            <foreach collection="req.excludeCodes" item="excludeCode" open="(" separator="," close=")">
+                #{excludeCode}
+            </foreach>
+        </if>
+        ORDER BY
+            rm.create_time DESC,
+            rm.id DESC
+
+    </select>
+    <select id="miniDetail" resultType="com.yoao.plugin.hl.vo.reading.MiniReadingManuscriptDetailView">
+        SELECT
+            rm.id,
+            rm.code,
+            rm.create_time AS createTime,
+            rm.title,
+            rm.author,
+            rm.content,
+            rm.cover_path AS coverPath,
+            rm.status,
+            rm.reading_times AS readingTimes
+        FROM
+            t_reading_manuscript rm
+        WHERE
+            rm.deleted = 0
+        <if test="code != null and code != ''">
+            AND rm.code = #{code}
+        </if>
+    </select>
+</mapper>

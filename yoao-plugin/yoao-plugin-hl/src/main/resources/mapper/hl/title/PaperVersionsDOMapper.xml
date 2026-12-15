@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.PaperVersionsMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.PaperVersionsDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="paper_name" property="paperName" />
+        <result column="explain" property="explain" />
+        <result column="title_show" property="titleShow" />
+        <result column="answer_time" property="answerTime" />
+        <result column="is_answer_show_score" property="isAnswerShowScore" />
+        <result column="is_jump" property="isJump" />
+        <result column="is_again_answer" property="isAgainAnswer" />
+        <result column="score" property="score" />
+        <result column="status" property="status" />
+        <result column="other_configuration" property="otherConfiguration" />
+        <result column="is_configuration_explain" property="isConfigurationExplain" />
+        <result column="is_configuration_time" property="isConfigurationTime" />
+        <result column="paper_code" property="paperCode" />
+        <result column="poster_url" property="posterUrl" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, paper_name, explain, title_show, answer_time, is_answer_show_score, is_jump, is_again_answer, score, status, other_configuration, is_configuration_explain, is_configuration_time, paper_code, poster_url
+    </sql>
+    <select id="backgroundPush" resultType="com.yoao.plugin.hl.dto.title.dto.BackgroundPushDTO">
+        select pv.paper_name as paperOrVoteName
+        from t_paper_versions pv
+        where pv.deleted = 0
+          and pv.code = #{versionsCode}
+        union all
+        select vv.vote_name as paperOrVoteName
+        from t_vote_versions vv
+        where vv.deleted = 0
+          and vv.code = #{versionsCode}
+        union all
+        select svv.vote_name as paperOrVoteName
+        from t_survey_vote_versions svv
+        where svv.deleted = 0
+          and svv.code = #{versionsCode}
+    </select>
+
+</mapper>

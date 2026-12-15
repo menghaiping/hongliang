@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.reading.ReadingDailyMapper">
+
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.reading.ReadingDaily">
+        <result column="code" property="code" />
+        <result column="day_date" property="dayDate" />
+        <result column="status" property="status" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        code, day_date, manuscript_code, sort
+    </sql>
+    <select id="page" resultType="com.yoao.plugin.hl.vo.reading.ReadingDailyView">
+        SELECT
+            rd.id,
+            rd.code,
+            rd.create_time AS createTime,
+            rd.day_date AS dayDate,
+            rd.status
+        FROM
+            t_reading_daily rd
+        WHERE
+            rd.deleted = 0
+        <if test="req.dayDate != null">
+            AND rd.day_date = #{req.dayDate}
+        </if>
+        ORDER BY
+            rd.create_time DESC,
+            rd.id DESC
+    </select>
+    <select id="miniGetDailyManuscriptPage"
+            resultType="com.yoao.plugin.hl.vo.reading.MiniReadingDailyManuscriptView">
+        SELECT
+            rdm.manuscript_code AS manuscriptCode,
+            rdm.sort,
+            rm.title,
+            rm.author,
+            rm.content,
+            rm.cover_path AS coverPath,
+            rm.status,
+            rm.reading_times AS readingTimes
+        FROM
+            t_reading_daily rd
+                INNER JOIN
+            t_reading_daily_manuscript rdm ON rd.code = rdm.daily_code AND rdm.deleted = 0
+                INNER JOIN
+            t_reading_manuscript rm ON rdm.manuscript_code = rm.code AND rm.deleted = 0 and rm.status = 'common_status_enabled'
+        WHERE
+            rd.deleted = 0
+          AND rd.day_date = #{req.dayDate}
+          AND rd.status = 'common_status_enabled'
+        ORDER BY
+            rdm.sort ASC
+    </select>
+</mapper>

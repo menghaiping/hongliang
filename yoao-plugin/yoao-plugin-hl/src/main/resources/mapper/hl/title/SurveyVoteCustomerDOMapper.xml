@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.SurveyVoteCustomerMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.SurveyVoteCustomerDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="survey_vote_code" property="surveyVoteCode" />
+        <result column="survey_vote_versions_code" property="surveyVoteVersionsCode" />
+        <result column="customer_code" property="customerCode" />
+        <result column="customer_user_id" property="customerUserId" />
+        <result column="score" property="score" />
+        <result column="submit_time" property="submitTime" />
+        <result column="is_submit" property="isSubmit" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        create_by, update_by, code, survey_vote_code, survey_vote_versions_code, customer_code, customer_user_id, score, submit_time, is_submit
+    </sql>
+    <select id="customerSurveyVoteDtl"
+            resultType="com.yoao.plugin.hl.dto.title.dto.CustomerSurveyVoteDtlDTO">
+        SELECT
+            tsvc.survey_vote_code AS surveyVoteCode,
+            tsvc.survey_vote_versions_code AS surveyVoteVersionsCode,
+            csvv.vote_name AS surveyVoteName,
+            csvv.is_skip AS isSkip,
+            csvv.title_show AS titleShow,
+            csvv.vote_result AS voteResult,
+            csvv.vote_result_show AS voteResultShow,
+            csvv.is_again_vote AS isAgainVote,
+            csvv.is_configuration_user_identity AS isConfigurationUserIdentity,
+            csvv.poster_url AS posterUrl,
+            csvv.status AS status,
+            csvv.file_url AS fileUrl,
+            csvv.file_name AS fileName,
+            tsvc.code AS surveyVoteCustomerCode,
+            tsvc.customer_code AS customerCode,
+            tsvc.customer_user_id AS customerUserId,
+            tsvc.submit_time AS submitTime,
+            tsvc.score AS customerScore
+        FROM t_survey_vote_customer tsvc
+                 INNER JOIN t_survey_vote_versions csvv ON tsvc.survey_vote_versions_code = csvv.code
+        WHERE tsvc.code = #{code}
+    </select>
+
+</mapper>

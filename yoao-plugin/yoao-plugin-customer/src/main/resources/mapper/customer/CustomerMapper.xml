@@ -1,0 +1,359 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.customer.mapper.CustomerMapper">
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.customer.entity.Customer">
+        <id column="id" property="id"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="deleted" property="deleted"/>
+        <result column="name" property="name"/>
+        <result column="code" property="code"/>
+        <result column="phone" property="phone"/>
+        <result column="gender" property="gender"/>
+        <result column="contact_name" property="contactName"/>
+        <result column="contact_mobile" property="contactMobile"/>
+        <result column="referee_customer_code" property="refereeCustomerCode"/>
+        <result column="auth_referee_customer_code" property="authRefereeCustomerCode"/>
+        <result column="birthday" property="birthday"/>
+        <result column="head_img" property="headImg"/>
+        <result column="source_type" property="sourceType"/>
+        <result column="belong_campus" property="belongCampus"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, create_time, update_time, create_by, update_by, deleted, name, code, phone, gender, contact_name, contact_mobile, referee_customer_code, auth_referee_customer_code, birthday, head_img, source_type, belong_campus
+    </sql>
+
+    <select id="getCustomerPage" resultType="com.yoao.plugin.customer.vo.customer.CustomerView">
+        select
+        cc.id,
+        cc.name,
+        cc.code,
+        cc.phone,
+        cc.head_img,
+        cc.source_type,
+        cc.create_time,
+        cc.belong_campus as campus_code,
+        so.name as campus_name,
+        cc.nickname,
+        cc.auth_time
+        from crm_customer cc
+        left join sys_org so on so.code = cc.belong_campus and so.deleted = 0
+        where cc.deleted = 0
+        <if test="params.name != null and params.name != ''">
+            and cc.name like concat('%', #{params.name}, '%')
+        </if>
+        <if test="params.phone != null and params.phone != ''">
+            and cc.phone like concat('%', #{params.phone}, '%')
+        </if>
+        <if test="params.belongCampus != null and params.belongCampus != ''">
+            and cc.belong_campus = #{params.belongCampus}
+        </if>
+        <if test="params.hasPhone != null and params.hasPhone == true">
+            and cc.phone is not null and cc.phone != ''
+        </if>
+        <if test="params.notHasPhone != null and params.notHasPhone == true">
+            and (cc.phone is null or cc.phone = '')
+        </if>
+        <if test="params.hasSubscription != null and params.hasSubscription == true">
+            and exists (select 1 from crm_customer_subscription ccs where ccs.customer_code = cc.code and ccs.deleted = 0)
+        </if>
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">
+                    ASC
+                </when>
+                <otherwise>
+                    DESC
+                </otherwise>
+            </choose>
+        </if>
+    </select>
+
+
+
+    <resultMap id="CustomerDetailResultMap" type="com.yoao.plugin.customer.vo.customer.CustomerDetailView">
+        <id column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="name" property="name"/>
+        <result column="phone" property="phone"/>
+        <result column="gender" property="gender"/>
+        <result column="birthday" property="birthday"/>
+        <result column="head_img" property="headImg"/>
+        <result column="contact_name" property="contactName"/>
+        <result column="contact_mobile" property="contactMobile"/>
+        <result column="source_type" property="sourceType"/>
+        <result column="create_time" property="createTime"/>
+        <result column="country" property="country"/>
+        <result column="province" property="province"/>
+        <result column="city" property="city"/>
+        <result column="district" property="district"/>
+        <result column="detail_address" property="detailAddress"/>
+        <result column="referee_customer_code" property="refereeCustomerCode"/>
+        <result column="referee_name" property="refereeName"/>
+        <result column="referee_phone" property="refereePhone"/>
+        <result column="wechat_nickname" property="wechatNickname"/>
+    </resultMap>
+
+    <select id="getDetailById" resultMap="CustomerDetailResultMap">
+        select cc.id,
+               cc.code,
+               cc.name,
+               cc.phone,
+               cc.gender,
+               cc.birthday,
+               coalesce(cc.head_img, ccs.avatar_url) as head_img,
+               cc.contact_name,
+               cc.contact_mobile,
+               cc.source_type,
+               cc.create_time,
+               cci.country,
+               cci.province,
+               cci.city,
+               cci.district,
+               cci.detail_address,
+               ref.name                              as referee_name,
+               cc.referee_customer_code,
+               ref.phone                             as referee_phone,
+               ccs.nickname                          as wechat_nickname
+
+        from crm_customer cc
+                 left join crm_customer_info cci on cci.customer_code = cc.code and cci.deleted = 0
+                 left join crm_customer ref on ref.code = cc.referee_customer_code and ref.deleted = 0
+                 left join crm_customer_subscription ccs on ccs.customer_code = cc.code and ccs.deleted = 0
+
+        where cc.id = #{id}
+          and cc.deleted = 0
+    </select>
+
+
+    <!-- ==================== CRM客户分页查询（数据权限直接校验 belong_campus） ==================== -->
+    <select id="pageCrmCustomers" resultType="com.yoao.plugin.customer.entity.Customer">
+        SELECT
+               cc.*
+        FROM crm_customer cc
+        WHERE cc.deleted = 0
+          AND (cc.blacklist_status IS NULL OR cc.blacklist_status != 'blacklist')
+
+        <include refid="crmCommonFilters"/>
+        ORDER BY cc.create_time DESC
+    </select>
+
+    <!-- ==================== 公海池客户列表（无分页、无数据权限，用于批量分配） ==================== -->
+    <select id="selectPoolCustomerList" resultType="com.yoao.plugin.customer.entity.Customer">
+        SELECT
+               cc.*
+        FROM crm_customer cc
+        WHERE cc.deleted = 0
+          AND (cc.blacklist_status IS NULL OR cc.blacklist_status != 'blacklist')
+        <include refid="crmCommonFilters"/>
+        ORDER BY cc.create_time DESC
+    </select>
+
+    <!-- ==================== 查询类型条件片段 ==================== -->
+    <sql id="crmQueryTypeCondition">
+        <choose>
+            <!-- ===== 我的客户 ===== -->
+            <when test="req.queryType == 'my'">
+                <choose>
+                    <when test="req.subQueryType == 'fans'">
+                        AND cc.stage = 'customer_stage_fans'
+                    </when>
+                    <when test="req.subQueryType == 'clue'">
+                        AND cc.stage = 'customer_stage_clue'
+                    </when>
+                    <when test="req.subQueryType == 'opportunity'">
+                        AND cc.stage = 'customer_stage_opportunity'
+                    </when>
+                    <when test="req.subQueryType == 'deal'">
+                        AND cc.stage = 'customer_stage_deal'
+                    </when>
+                    <when test="req.subQueryType == 'repurchase'">
+                        AND cc.stage = 'customer_stage_repurchase'
+                    </when>
+                    <when test="req.subQueryType == 'fans_clue'">
+                        AND cc.stage IN ('customer_stage_fans', 'customer_stage_clue')
+                    </when>
+                    <when test="req.subQueryType == 'opportunity_deal_repurchase'">
+                        AND cc.stage IN ('customer_stage_opportunity', 'customer_stage_deal', 'customer_stage_repurchase')
+                    </when>
+                    <!-- all 或其他: 不加阶段过滤 -->
+                </choose>
+            </when>
+            <!-- ===== 公海池 ===== -->
+            <when test="req.queryType == 'pool'">
+                <include refid="poolSubQueryCondition"/>
+            </when>
+            <!-- ===== 默认(兼容旧逻辑): 无额外过滤 ===== -->
+        </choose>
+    </sql>
+
+    <!-- ==================== 公海池子查询条件片段 ==================== -->
+    <sql id="poolSubQueryCondition">
+        <choose>
+            <!-- 全部公海: 所有在公海中的客户 -->
+            <when test="req.subQueryType == 'all'">
+                AND cc.in_pool = 'yes'
+            </when>
+            <!-- 自由可分配客户: 归属平台(belong_employee_code = admin-platform 或无归属记录) -->
+            <when test="req.subQueryType == 'free'">
+                AND cc.in_pool = 'yes'
+
+            </when>
+            <!-- 30天未成交客户: 归属非平台，注册N天仍未付款且未上过课 -->
+            <when test="req.subQueryType == 'no_deal_days'">
+                AND cc.in_pool = 'yes'
+
+                AND cc.create_time &lt; #{req.dealDeadline}
+                AND NOT EXISTS (
+                    SELECT 1 FROM t_order tor
+                    WHERE tor.buyer_customer_code = cc.code AND tor.deleted = 0
+                    AND tor.order_status = '17841656661610001674719'
+                )
+
+            </when>
+            <!-- 90天未复购客户: 归属非平台，已付款客户上次下单距今超过N天未再次付款 -->
+            <when test="req.subQueryType == 'no_repurchase_days'">
+                AND cc.in_pool = 'yes'
+
+                AND EXISTS (
+                    SELECT 1 FROM t_order tor
+                    WHERE tor.buyer_customer_code = cc.code AND tor.deleted = 0
+                    AND tor.order_status = '17841656661610001674719'
+                )
+                AND (
+                    SELECT MAX(tor2.pay_time) FROM t_order tor2
+                    WHERE tor2.buyer_customer_code = cc.code AND tor2.deleted = 0
+                    AND tor2.order_status = '17841656661610001674719'
+                ) &lt; #{req.repurchaseDeadline}
+            </when>
+            <!-- 多次重分配客户: 在公海被分配超过N次且M天内未成交 -->
+            <when test="req.subQueryType == 'multi_assign'">
+                AND cc.in_pool = 'yes'
+                AND cc.return_pool_count &gt;= #{req.multiAssignThreshold}
+            </when>
+            <!-- 无效客户: 根据客户标签判断(标签值='无效客户') -->
+            <when test="req.subQueryType == 'invalid'">
+                AND cc.in_pool = 'yes'
+
+                <if test="req.invalidTagCode == null or req.invalidTagCode == ''">
+                    AND cc.invalid_status = 'invalid'
+                </if>
+            </when>
+        </choose>
+    </sql>
+
+    <!-- ==================== 通用过滤条件片段 ==================== -->
+    <sql id="crmCommonFilters">
+        <if test="req.name != null and req.name != ''">
+            AND cc.name LIKE CONCAT('%', #{req.name}, '%')
+        </if>
+        <if test="req.phone != null and req.phone != ''">
+            AND cc.phone LIKE CONCAT('%', #{req.phone}, '%')
+        </if>
+        <if test="req.stage != null and req.stage != ''">
+            AND cc.stage = #{req.stage}
+        </if>
+        <if test="req.authStatus != null and req.authStatus != ''">
+            AND cc.auth_status = #{req.authStatus}
+        </if>
+        <if test="req.silentStatus != null and req.silentStatus != ''">
+            AND cc.silent_status = #{req.silentStatus}
+        </if>
+        <if test="req.registerChannel != null and req.registerChannel != ''">
+            AND cc.register_channel = #{req.registerChannel}
+        </if>
+        <if test="req.sourceType != null and req.sourceType != ''">
+            AND cc.source_type = #{req.sourceType}
+        </if>
+        <if test="req.belongCampus != null and req.belongCampus != ''">
+            AND cc.belong_campus = #{req.belongCampus}
+        </if>
+    </sql>
+
+    <!-- ==================== 移动端-我的客户分页查询 ==================== -->
+    <sql id="myCustomersCommonCondition">
+        FROM crm_customer cc
+        WHERE cc.deleted = 0
+          AND (cc.blacklist_status IS NULL OR cc.blacklist_status != 'blacklist')
+          AND cc.referee_customer_code = #{params.employeeCode}
+        <if test="params.stage != null and params.stage != ''">
+            AND cc.stage = #{params.stage}
+        </if>
+        <if test="params.startTime != null">
+            AND cc.create_time &gt;= #{params.startTime}
+        </if>
+        <if test="params.endTime != null">
+            AND cc.create_time &lt;= #{params.endTime}
+        </if>
+        <if test="params.keyword != null and params.keyword != ''">
+            AND (cc.name LIKE CONCAT('%', #{params.keyword}, '%')
+                 OR cc.phone LIKE CONCAT('%', #{params.keyword}, '%'))
+        </if>
+    </sql>
+
+    <select id="pageMyCustomers" resultType="com.yoao.plugin.customer.vo.mobile.MobileMyCustomerView">
+        SELECT cc.id        AS "customerId",
+               cc.code      AS "customerCode",
+               cc.name,
+               cc.head_img  AS "headImg",
+               cc.phone,
+               cc.stage,
+               cc.create_time AS "registerTime"
+        <include refid="myCustomersCommonCondition"/>
+        ORDER BY cc.create_time DESC, cc.name ASC
+    </select>
+
+    <select id="countMyCustomersByStage" resultType="java.util.Map">
+        SELECT cc.stage AS "stage",
+               COUNT(*)  AS "cnt"
+        <include refid="myCustomersCommonCondition"/>
+        GROUP BY cc.stage
+    </select>
+
+
+
+
+    <!-- ==================== 移动端-我的客户（推广拉新）查询 ==================== -->
+    <sql id="myReferralsCommonCondition">
+        FROM crm_customer c
+        WHERE c.referee_customer_code = #{params.customerCode}
+          AND c.deleted = 0
+        <if test="params.stage != null and params.stage != ''">
+            AND c.stage = #{params.stage}
+        </if>
+        <if test="params.startTime != null">
+            AND c.create_time &gt;= #{params.startTime}
+        </if>
+        <if test="params.endTime != null">
+            AND c.create_time &lt;= #{params.endTime}
+        </if>
+        <if test="params.keyword != null and params.keyword != ''">
+            AND (c.name LIKE CONCAT('%', #{params.keyword}, '%')
+                 OR c.phone LIKE CONCAT('%', #{params.keyword}, '%'))
+        </if>
+    </sql>
+
+    <select id="pageMyReferrals" resultType="com.yoao.plugin.customer.vo.mobile.MobileCustomerReferralView">
+        SELECT c.id           AS "customerId",
+               c.code         AS "customerCode",
+               c.name         AS "customerName",
+               c.phone,
+               c.head_img     AS "headImg",
+               c.stage,
+               c.auth_time    AS "authTime",
+               c.create_time  AS "registerTime",
+        <include refid="myReferralsCommonCondition"/>
+        ORDER BY c.create_time DESC
+    </select>
+
+    <select id="countMyReferrals" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        <include refid="myReferralsCommonCondition"/>
+    </select>
+
+</mapper>
+

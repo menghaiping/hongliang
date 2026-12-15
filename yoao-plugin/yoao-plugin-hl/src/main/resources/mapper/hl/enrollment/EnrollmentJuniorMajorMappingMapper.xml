@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentJuniorMajorMappingMapper">
+
+    <!-- 分页查询专科专业可报考的本科专业列表 -->
+    <!-- major_code 是国标码（与 enrollment_school_major 关联用），enroll_major_code 才是前台「专业代号」要显示的招考代号； -->
+    <!-- 河南专升本统考 = 公共英语 150 + 专业基础课 150，「公共英语」不在官方对照表 PDF 里，在接口层拼成 exam_subject_display -->
+    <select id="getJuniorMajorMappingPage" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentJuniorMajorMappingEntity">
+        SELECT
+            id,
+            group_seq AS groupSeq,
+            junior_code AS juniorCode,
+            junior_name AS juniorName,
+            major_code AS majorCode,
+            enroll_major_code AS enrollMajorCode,
+            major_name AS majorName,
+            exam_subject_code AS examSubjectCode,
+            exam_subject AS examSubject,
+            CASE WHEN exam_subject IS NOT NULL AND exam_subject != ''
+                 THEN CONCAT('公共英语，', exam_subject) END AS examSubjectDisplay,
+            year
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+        <if test="params.juniorName != null and params.juniorName != ''">
+            AND junior_name LIKE CONCAT('%', #{params.juniorName}, '%')
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND major_name LIKE CONCAT('%', #{params.majorName}, '%')
+        </if>
+        <if test="params.examSubject != null and params.examSubject != ''">
+            AND exam_subject LIKE CONCAT('%', #{params.examSubject}, '%')
+        </if>
+        ORDER BY junior_name ASC, major_name ASC
+    </select>
+
+    <!-- 查询专科专业名称列表（用于自动补全） -->
+    <select id="getJuniorNameList" resultType="java.lang.String">
+        SELECT DISTINCT junior_name
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        <if test="juniorName != null and juniorName != ''">
+            AND junior_name LIKE CONCAT('%', #{juniorName}, '%')
+        </if>
+        ORDER BY junior_name ASC
+        LIMIT 20
+    </select>
+
+    <!-- 查询本科专业名称列表（用于自动补全） -->
+    <select id="getMajorNameList" resultType="java.lang.String">
+        SELECT DISTINCT major_name
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        <if test="majorName != null and majorName != ''">
+            AND major_name LIKE CONCAT('%', #{majorName}, '%')
+        </if>
+        ORDER BY major_name ASC
+        LIMIT 20
+    </select>
+
+    <!-- 专科专业候选（代码+名称）：同一名称跨年换过国标码（如 610205→510203），
+         按与所选年份最接近的年度取码；year 未填时 abs 恒为 0，退化为取最近年度 -->
+    <select id="getJuniorOptions" resultType="java.util.Map">
+        SELECT code, name FROM (
+            SELECT junior_code AS code, junior_name AS name,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY junior_name
+                       ORDER BY abs(year - COALESCE(#{year}::int, year)) ASC, year DESC
+                   ) AS rn
+            FROM enrollment_junior_major_mapping
+            WHERE deleted = 0 AND junior_name IS NOT NULL AND junior_name != ''
+            <if test="keyword != null and keyword != ''">
+                AND (junior_name LIKE CONCAT('%', #{keyword}, '%') OR junior_code LIKE CONCAT(#{keyword}, '%'))
+            </if>
+        ) t
+        WHERE rn = 1
+        ORDER BY name ASC
+        LIMIT 30
+    </select>
+
+    <!-- 本科专业候选（代码+名称），同上 -->
+    <select id="getMajorOptions" resultType="java.util.Map">
+        SELECT code, name FROM (
+            SELECT major_code AS code, major_name AS name,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY major_name
+                       ORDER BY abs(year - COALESCE(#{year}::int, year)) ASC, year DESC
+                   ) AS rn
+            FROM enrollment_junior_major_mapping
+            WHERE deleted = 0 AND major_name IS NOT NULL AND major_name != ''
+            <if test="keyword != null and keyword != ''">
+                AND (major_name LIKE CONCAT('%', #{keyword}, '%') OR major_code LIKE CONCAT(#{keyword}, '%'))
+            </if>
+        ) t
+        WHERE rn = 1
+        ORDER BY name ASC
+        LIMIT 30
+    </select>
+
+    <!-- ==================== 门户「报考专业筛选」页 ==================== -->
+
+    <!-- 对照表最大年度；传 juniorName 时取该专科专业有对照数据的最大年度（年度降级用） -->
+    <select id="getLatestMappingYear" resultType="java.lang.Integer">
+        SELECT MAX(year)
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        <if test="juniorName != null and juniorName != ''">
+            AND (junior_name = #{juniorName} OR junior_name LIKE CONCAT(#{juniorName}, '%'))
+        </if>
+    </select>
+
+    <!-- 专科专业在指定年度可报考的本科专业；「计算机应用技术」这类专业同时存在 510201/610201 新旧两个国标码，
+         两张码下各有一份对照行，这里不去重，由 Service 按 major_code 合并并收集 juniorCodes -->
+    <select id="getFilterMajorList" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentJuniorMajorMappingEntity">
+        SELECT
+            t.id,
+            t.group_seq AS groupSeq,
+            t.junior_code AS juniorCode,
+            t.junior_name AS juniorName,
+            t.major_code AS majorCode,
+            t.enroll_major_code AS enrollMajorCode,
+            t.major_name AS majorName,
+            t.exam_subject_code AS examSubjectCode,
+            t.exam_subject AS examSubject,
+            CASE WHEN t.exam_subject IS NOT NULL AND t.exam_subject != ''
+                 THEN CONCAT('公共英语，', t.exam_subject) END AS examSubjectDisplay,
+            t.year
+        FROM enrollment_junior_major_mapping t
+        WHERE t.deleted = 0
+          AND t.year = #{year}
+          AND (t.junior_name = #{juniorName} OR t.junior_name LIKE CONCAT(#{juniorName}, '%'))
+        ORDER BY t.major_code ASC, t.junior_code DESC
+    </select>
+
+    <!-- 省控线：enrollment_score_line.major_code 存的是 A8/48 这套招考代号，与对照表的 enroll_major_code 同一套；
+         同一代号多行时取最高分（列表页只展示一格） -->
+    <select id="getScoreLineByEnrollCodes" resultType="java.util.Map">
+        SELECT
+            major_code AS code,
+            MAX(major_name) AS name,
+            MAX(score_line) AS score
+        FROM enrollment_score_line
+        WHERE deleted = 0 AND year = #{year}
+          AND major_code IN
+          <foreach collection="enrollCodes" item="c" open="(" close=")" separator=",">#{c}</foreach>
+        GROUP BY major_code
+    </select>
+
+    <!-- 招生院校扁平行（报考年度 + 上一年度，用于同比）；
+         院校性质缺失（如 2027 新增院校）时回退院校字典，字典没有则落 'unknown' 由前端显示「待定」；
+         所在地以院校字典的 location 为准（「郑州」这类短名），字典里没有才回退 study_location
+         且只收 6 字以内容量（该列 2026 存的是「河南省郑州市…」完整地址，2027 整列为空） -->
+    <select id="getSchoolMajorRows" resultType="com.yoao.plugin.hl.vo.enrollment.SchoolMajorRow">
+        SELECT
+            t.majorCode,
+            t.year,
+            t.schoolCode,
+            t.schoolName,
+            CASE WHEN t.rawType LIKE '%公办%' THEN 'public'
+                 WHEN t.rawType LIKE '%民办%' THEN 'private'
+                 ELSE 'unknown' END AS schoolType,
+            t.city
+        FROM (
+            SELECT
+                s.major_code AS majorCode,
+                s.year AS year,
+                s.school_code AS schoolCode,
+                s.school_name AS schoolName,
+                COALESCE(
+                    NULLIF(s.school_type, ''),
+                    (SELECT es.school_type FROM enrollment_school es
+                      WHERE es.deleted = 0 AND NULLIF(es.school_type, '') IS NOT NULL
+                        AND (es.school_code = s.school_code OR es.school_name = s.school_name)
+                      ORDER BY es.year DESC LIMIT 1)
+                ) AS rawType,
+                COALESCE(
+                    (SELECT es.location FROM enrollment_school es
+                      WHERE es.deleted = 0 AND NULLIF(es.location, '') IS NOT NULL
+                        AND (es.school_code = s.school_code OR es.school_name = s.school_name)
+                      ORDER BY es.year DESC LIMIT 1),
+                    CASE WHEN length(s.study_location) &lt;= 6 THEN NULLIF(s.study_location, '') END
+                ) AS city
+            FROM enrollment_school_major s
+            WHERE s.deleted = 0
+              AND s.year IN
+              <foreach collection="years" item="y" open="(" close=")" separator=",">#{y}</foreach>
+              AND s.major_code IN
+              <foreach collection="majorCodes" item="c" open="(" close=")" separator=",">#{c}</foreach>
+        ) t
+        ORDER BY t.year DESC, t.schoolName ASC
+    </select>
+
+    <!-- ==================== 导入 ==================== -->
+
+    <!--
+        导入批量写入：按 (year, junior_code, major_code) upsert。
+        唯一索引 uk_jmm_year_junior_major 带 WHERE deleted = 0，ON CONFLICT 必须带同样的谓词才能命中，
+        否则 PG 报 "no unique or exclusion constraint matching the ON CONFLICT specification"。
+        group_seq 是内部排序列，列表页并不用它排序，导入不写，保持 NULL。
+    -->
+    <insert id="upsertImportBatch">
+        INSERT INTO enrollment_junior_major_mapping
+            (junior_code, junior_name, major_code, major_name, enroll_major_code,
+             exam_subject_code, exam_subject, year,
+             create_time, update_time, create_by, update_by, deleted)
+        VALUES
+        <foreach collection="list" item="it" separator=",">
+            (#{it.juniorCode}, #{it.juniorName}, #{it.majorCode}, #{it.majorName}, #{it.enrollMajorCode},
+             #{it.examSubjectCode}, #{it.examSubject}, #{it.year},
+             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, #{operator}, #{operator}, 0)
+        </foreach>
+        ON CONFLICT (year, junior_code, major_code) WHERE deleted = 0
+        DO UPDATE SET
+            junior_name       = EXCLUDED.junior_name,
+            major_name        = EXCLUDED.major_name,
+            enroll_major_code = EXCLUDED.enroll_major_code,
+            exam_subject_code = EXCLUDED.exam_subject_code,
+            exam_subject      = EXCLUDED.exam_subject,
+            update_by         = EXCLUDED.update_by,
+            update_time       = CURRENT_TIMESTAMP
+    </insert>
+
+    <!-- 已经存在的业务键，用来区分本次是新增还是更新 -->
+    <select id="selectKeysByYear" resultType="java.lang.String">
+        SELECT CONCAT(year, '|', junior_code, '|', major_code)
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+          AND year = #{year}
+    </select>
+
+    <!-- 模板底稿：优先取目标年度之前的最新年度，若目标年度就是最早的一年则退回全表最新年度 -->
+    <select id="selectTemplateRows"
+            resultType="com.yoao.plugin.hl.dto.enrollment.EnrollmentJuniorMajorMappingImportRow">
+        SELECT
+            junior_code AS juniorCode,
+            junior_name AS juniorName,
+            major_code AS majorCode,
+            major_name AS majorName,
+            enroll_major_code AS enrollMajorCode,
+            exam_subject_code AS examSubjectCode,
+            exam_subject AS examSubject,
+            year
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+          AND year = COALESCE(
+                (SELECT MAX(year) FROM enrollment_junior_major_mapping
+                  WHERE deleted = 0
+                  <if test="year != null">AND year &lt; #{year}</if>),
+                (SELECT MAX(year) FROM enrollment_junior_major_mapping WHERE deleted = 0))
+        ORDER BY junior_code, major_code
+    </select>
+
+</mapper>

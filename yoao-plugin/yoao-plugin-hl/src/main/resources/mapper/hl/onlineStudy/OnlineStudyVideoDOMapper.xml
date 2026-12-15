@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.onlineStudy.OnlineStudyVideoMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.onlineStudy.OnlineStudyVideoEntity">
+        <result column="code" property="code"/>
+        <result column="id" property="id"/>
+        <result column="online_study_code" property="onlineStudyCode"/>
+        <result column="trailer_media" property="trailerMedia"/>
+        <result column="positive_media" property="positiveMedia"/>
+        <result column="free_time" property="freeTime"/>
+        <result column="media_time" property="mediaTime"/>
+        <result column="media_type" property="mediaType"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="default_play" property="defaultPlay"/>
+        <result column="media_resource_type" property="mediaResourceType"/>
+        <result column="material_code" property="materialCode"/>
+    </resultMap>
+</mapper>

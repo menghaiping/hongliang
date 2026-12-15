@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.VoteVersionsMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.VoteVersionsDO">
+        <result column="id" property="id" />
+        <result column="create_time" property="createTime" />
+        <result column="update_time" property="updateTime" />
+        <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="vote_name" property="voteName" />
+        <result column="vote_code" property="voteCode" />
+        <result column="status" property="status" />
+        <result column="is_again_vote" property="isAgainVote" />
+        <result column="title_show" property="titleShow" />
+        <result column="vote_result" property="voteResult" />
+        <result column="is_configuration_time" property="isConfigurationTime" />
+        <result column="starting_time" property="startingTime" />
+        <result column="deadline" property="deadline" />
+        <result column="is_configuration_user_identity" property="isConfigurationUserIdentity" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, vote_name, vote_code, status, is_again_vote, title_show, vote_result, is_configuration_time, starting_time, deadline, is_configuration_user_identity
+    </sql>
+    <select id="addTestVoteList" resultType="com.yoao.plugin.hl.dto.title.dto.AddTestVoteListDTO">
+        select v.code as voteCode,
+        v.vote_name as voteName,
+        v.vote_versions_code as voteVersionsCode,
+        v.status,
+        v.create_time as gmtCreate,
+        pd.titleNum
+        from t_vote v
+        left join (select count(1) as titleNum, paper_versions_code
+        from t_paper_dtl
+        where deleted = 0
+        group by paper_versions_code) pd on pd.paper_versions_code = v.vote_versions_code
+        where v.deleted = 0
+        and v.status != '117030551131988888105917'
+        <if test="params.voteName != null and params.voteName != ''">
+            AND v.vote_name LIKE CONCAT('%',#{params.voteName},'%')
+        </if>
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">ASC</when>
+                <otherwise>DESC</otherwise>
+            </choose>
+        </if>
+    </select>
+    <select id="checkVoteRecord" resultType="com.yoao.plugin.hl.dto.title.dto.CheckVoteRecordDTO">
+        select pc.paper_versions_code as voteVersionsCode,
+               pc.customer_code       as customerCode,
+               pc.share_customer_code as shareCustomerCode,
+               pc.share_customer_user_id as shareCustomerUserId,
+               vv.vote_name           as voteName,
+               vv.is_again_vote       as isAgainVote,
+               vv.title_show          as titleShow,
+               vv.vote_result         as voteResult,
+               vv.starting_time       as startingTime,
+               vv.deadline,
+               vv.vote_code           as voteCode,
+               vv.poster_url          as posterUrl,
+               vv.is_skip             as isSkip,
+               v.status,
+               tvv.code as newVoteVersionsCode,
+               pd.title_code          as titleCode,
+               pd.title_versions_code as titleVersionsCode,
+               pd.sort,
+               pd.vote_option_num     as voteOptionNum
+        from t_paper_customer pc
+                 left join t_vote_versions vv on pc.paper_versions_code = vv.code and vv.deleted = 0
+                 left join t_paper_dtl pd on pc.paper_versions_code = pd.paper_versions_code and pd.deleted = 0
+                 left join t_vote v on pc.paper_code = v.code and v.deleted = 0
+                 LEFT JOIN (
+            SELECT code, vote_code,
+                   ROW_NUMBER() OVER (PARTITION BY vote_code ORDER BY create_time DESC) AS rn
+            FROM t_vote_versions
+            WHERE deleted = 0
+        ) tvv ON tvv.vote_code = pc.paper_code AND tvv.rn = 1
+        where pc.deleted = 0
+          and pc.code = #{params.paperCustomerCode}
+    </select>
+    <select id="getCustomerVoteInfo" resultType="com.yoao.plugin.hl.dto.title.dto.CustomerQuestionDTO">
+        WITH first_submit AS (SELECT pc.code
+                              FROM t_paper_customer pc
+                              WHERE pc.deleted = 0
+                                AND pc.customer_code = #{customerCode}
+                                AND pc.paper_versions_code = #{voteVersionsCode}
+                              ORDER BY pc.submit_time DESC
+            LIMIT 1
+            )
+
+        SELECT pd.sort,
+               pd.title_code          AS titleCode,
+               pd.title_versions_code AS titleVersionsCode,
+               tv.title_stem_name     AS titleName,
+               tca.answer             AS customerAnswer
+        FROM t_paper_dtl pd
+                 JOIN t_title_versions tv ON tv.code = pd.title_versions_code
+                 LEFT JOIN t_title_customer_answer tca ON tca.title_versions_code = pd.title_versions_code
+                               AND tca.paper_versions_code = pd.paper_versions_code
+                               AND tca.deleted = 0
+                               AND EXISTS(SELECT 1
+                                          FROM first_submit fs
+                                          WHERE fs.code = tca.paper_customer_code)
+        WHERE pd.deleted = 0
+          AND pd.paper_versions_code = #{voteVersionsCode}
+        ORDER BY pd.sort;
+
+    </select>
+
+</mapper>

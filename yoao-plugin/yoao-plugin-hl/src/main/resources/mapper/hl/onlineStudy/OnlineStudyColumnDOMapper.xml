@@ -1,0 +1,484 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.onlineStudy.OnlineStudyColumnMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.onlineStudy.OnlineStudyColumnEntity">
+        <result column="code" property="code"/>
+        <result column="id" property="id"/>
+        <result column="online_study_code" property="onlineStudyCode"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="total_chapter_num" property="totalChapterNum"/>
+        <result column="publish_chapter_num" property="publishChapterNum"/>
+        <result column="preposition_sort" property="prepositionSort"/>
+    </resultMap>
+
+ <!--   <select id="getOnlineStudyColumnComdetail" resultMap="BaseResultMap">
+        SELECT is_single_buy,
+               free_type,
+               free_value
+        FROM t_online_study_column tosc
+        WHERE tosc.deleted = 0
+          AND tosc.online_study_code = #{onlineStudyCode}
+    </select>-->
+
+    <resultMap id="GetOnlineStudyColumnComStudyDTO"
+               type="com.yoao.plugin.hl.vo.onlineStudy.GetOnlineStudyCombArticleDetailView">
+        <result column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="title" property="title"/>
+        <result column="unit_price" property="unitPrice"/>
+        <result column="studyType" property="studyType"/>
+        <result column="status" property="status"/>
+    </resultMap>
+
+    <select id="getOnlineStudyColumnComStudyList" resultMap="GetOnlineStudyColumnComStudyDTO">
+        SELECT
+        tos.id,
+        tos.code,
+        tos.title,
+        tos.unit_price,
+        tos.study_type as studyType,
+        tos.status
+        FROM
+        t_online_study tos
+        INNER JOIN t_online_study_column_dtl tdl ON tdl.online_study_code = tos.code
+        AND tdl.deleted = 0
+        WHERE
+        tos.deleted = 0
+        AND tdl.parent_study_code = #{onlineStudyCode}
+        <if test="studyType != null and studyType !=  '' ">
+            AND tos.study_type=#{studyType}
+        </if>
+        ORDER BY tdl.sort_no ASC
+    </select>
+
+
+    <resultMap id="GetStudyOnlineSelectPageDTO"
+               type="com.yoao.plugin.hl.vo.onlineStudy.GetStudyOnlineSelectPageView">
+        <result column="code" property="code"/>
+        <result column="title" property="title"/>
+        <result column="unit_price" property="unitPrice"/>
+        <result column="initial_price" property="initialPrice"/>
+        <result column="study_type" property="studyType"/>
+        <result column="sort_no" property="sortNo"/>
+        <result column="status" property="status"/>
+        <result column="media_type" property="mediaType"/>
+    </resultMap>
+
+    <select id="getOnlineStudyColumnSelect" resultMap="GetStudyOnlineSelectPageDTO">
+        SELECT tos.code,
+               tos.title,
+               tos.unit_price,
+               tos.initial_price,
+               tos.study_type,
+               tdl.sort_no,
+               tos.status,
+               tsv.media_type
+        FROM t_online_study tos
+                 INNER JOIN t_online_study_column_dtl tdl ON tdl.online_study_code = tos.code AND tdl.deleted = 0
+                 LEFT JOIN t_online_study_video tsv ON tos.code = tsv.online_study_code and tsv.deleted = 0
+        WHERE tos.deleted = 0
+          AND tdl.parent_study_code = #{onlineStudyCode}
+        order by tdl.sort_no
+    </select>
+
+    <select id="getOnlineStudyColumnDtls"
+            resultType="com.yoao.plugin.hl.entity.onlineStudy.OnlineStudyColumnEntity">
+        SELECT
+        DISTINCT toscd.parent_study_code AS code,
+        toscd.online_study_code as onlineStudyCode,
+        tosc.publish_chapter_num as publishChapterNum
+        FROM t_online_study_column tosc
+        INNER JOIN t_online_study_column_dtl toscd
+        ON toscd.parent_study_code = tosc.online_study_code AND toscd.deleted = 0
+        where tosc.deleted = 0
+        and toscd.online_study_code in
+        <foreach collection="onlineStudyCode" item="item" open="(" close=")" separator=",">
+            #{item}
+        </foreach>
+    </select>
+
+    <!-- 移动端-专栏列表：置顶（is_preposition=yes_no_yes）的按 preposition_sort 正序排在最前；
+         其余按 sortBy 排序（heat-热度/price-价格/time-上线时间），默认热度倒序；sort=true 升序，否则降序 -->
+    <select id="getCustomerOnlineStudyColumnPage"
+            resultType="com.yoao.plugin.hl.vo.onlineStudy.GetCustomerOnlineStudyColumnPageDTO">
+        SELECT tos.code as columnCode,
+               tos.title,
+               tos.name,
+               tos.img_main AS imgMain,
+               tos.unit_price AS unitPrice,
+               tos.initial_price AS initialPrice,
+               tos.category_code AS categoryCode,
+               COALESCE(sub_count.sub_num, 0) AS subNum,
+               tosco.is_preposition AS isPreposition,
+               tosco.preposition_sort AS prepositionSort,
+               COALESCE(all_learn.learn_num, 0) AS learnUserNum,
+               COALESCE(my_learn.learned_num, 0) AS learnedNum
+        FROM t_online_study_column tosco
+            INNER JOIN t_online_study tos ON tos.code = tosco.online_study_code AND tosco.deleted = 0
+                 LEFT JOIN (SELECT toscd.parent_study_code,
+                                   COUNT(DISTINCT toscd.online_study_code) AS sub_num
+                            FROM t_online_study_column_dtl toscd
+                                     INNER JOIN t_online_study tis
+                                                ON tis.code = toscd.online_study_code AND tis.deleted = 0
+                            WHERE toscd.deleted = 0
+                              AND tis.status = '15973725579180011047799'
+                            GROUP BY toscd.parent_study_code) sub_count
+                           ON sub_count.parent_study_code = tos.code
+                 LEFT JOIN (SELECT tol.parent_study_code,
+                                   SUM(tol.check_num) AS learn_num
+                            FROM t_customer_online_study_learn tol
+                            WHERE tol.deleted = 0
+                              AND tol.online_study_type = '116000633116488888310379'
+                              AND tol.parent_study_code IS NOT NULL
+                            GROUP BY tol.parent_study_code) all_learn
+                           ON all_learn.parent_study_code = tos.code
+                 LEFT JOIN (SELECT toscd.parent_study_code,
+                                   COUNT(DISTINCT tol.online_study_code) AS learned_num
+                            FROM t_customer_online_study_learn tol
+                                     INNER JOIN t_online_study_column_dtl toscd
+                                                ON toscd.online_study_code = tol.online_study_code
+                                                    AND toscd.deleted = 0
+                                     INNER JOIN t_online_study tis
+                                                ON tis.code = toscd.online_study_code
+                                                    AND tis.deleted = 0
+                            WHERE tol.deleted = 0
+                              AND tol.customer_code = #{params.customerCode}
+                              AND tol.learn_complete_cnt &gt; 0
+                              AND tis.status = '15973725579180011047799'
+                            GROUP BY toscd.parent_study_code) my_learn
+                           ON my_learn.parent_study_code = tos.code
+        WHERE tos.deleted = 0
+          AND tos.study_type = '116000633116488888310379'
+          AND tos.status = '15973725579180011047799'
+        <if test="params.categoryCode != null and params.categoryCode != ''">
+            AND tos.category_code = #{params.categoryCode}
+        </if>
+        <if test="params.title != null and params.title != ''">
+            AND tos.title LIKE CONCAT('%', #{params.title}, '%')
+        </if>
+        ORDER BY CASE WHEN tosco.is_preposition = 'yes_no_yes' THEN 0 ELSE 1 END ASC,
+                 CASE WHEN tosco.is_preposition = 'yes_no_yes' THEN tosco.preposition_sort END ASC,
+                 <choose>
+                     <when test="params.sortBy != null and params.sortBy == 'price'">
+                         tos.unit_price
+                     </when>
+                     <when test="params.sortBy != null and params.sortBy == 'time'">
+                         COALESCE(tos.online_time, tos.first_online_time)
+                     </when>
+                     <otherwise>
+                         COALESCE(all_learn.learn_num, 0)
+                     </otherwise>
+                 </choose>
+                 <choose>
+                     <when test="params.sort">ASC</when>
+                     <otherwise>DESC</otherwise>
+                 </choose>,
+                 tos.create_time DESC
+    </select>
+
+    <!-- 移动端-专栏列表-学科页签：存在上架专栏的学科，学科下无内容不返回 -->
+    <select id="getCustomerOnlineStudyColumnTabs"
+            resultType="com.yoao.plugin.hl.vo.onlineStudy.GetCustomerOnlineStudyColumnTabDTO">
+        SELECT DISTINCT sd.code       AS code,
+                        sd.parent_code AS parentCode,
+                        sd.name       AS name,
+                        sd.value      AS value,
+                        sd.sort_order AS sortOrder,
+                        sd.remark     AS remark
+        FROM sys_dict sd
+        WHERE sd.deleted = 0
+          AND sd.status = 1
+          AND EXISTS (
+            SELECT 1
+            FROM t_online_study tos
+                     INNER JOIN t_online_study_column tosco
+                                ON tosco.online_study_code = tos.code AND tosco.deleted = 0
+            WHERE tos.deleted = 0
+              AND tos.status = #{onLineStatus}
+              AND tos.category_code = sd.code
+          )
+        ORDER BY sortOrder ASC
+    </select>
+
+    <!-- 移动端-正在学习（仅专栏）：客户学习过的专栏，按最近学习时间倒序（分页） -->
+    <select id="getLearningOnlineStudyColumnList"
+            resultType="com.yoao.plugin.hl.vo.onlineStudy.GetLearningOnlineStudyColumnDTO">
+        SELECT tos.code AS columnCode,
+               tos.title,
+               tos.name,
+               tos.img_main AS imgMain,
+               tos.category_code AS categoryCode,
+               COALESCE(sub_count.sub_num, 0) AS subNum,
+               COALESCE(my_learn.learned_num, 0) AS learnedNum,
+               tol.update_time AS lastLearnTime
+        FROM t_customer_online_study_learn tol
+                 INNER JOIN t_online_study tos ON tos.code = tol.parent_study_code AND tos.deleted = 0
+                 LEFT JOIN (SELECT toscd.parent_study_code,
+                                   COUNT(DISTINCT toscd.online_study_code) AS sub_num
+                            FROM t_online_study_column_dtl toscd
+                                     INNER JOIN t_online_study tis
+                                                ON tis.code = toscd.online_study_code AND tis.deleted = 0
+                            WHERE toscd.deleted = 0
+                              AND tis.status = '15973725579180011047799'
+                            GROUP BY toscd.parent_study_code) sub_count
+                           ON sub_count.parent_study_code = tos.code
+                 LEFT JOIN (SELECT toscd.parent_study_code,
+                                   COUNT(DISTINCT tol.online_study_code) AS learned_num
+                            FROM t_customer_online_study_learn tol
+                                     INNER JOIN t_online_study_column_dtl toscd
+                                                ON toscd.online_study_code = tol.online_study_code
+                                                    AND toscd.deleted = 0
+                                     INNER JOIN t_online_study tis
+                                                ON tis.code = toscd.online_study_code
+                                                    AND tis.deleted = 0
+                            WHERE tol.deleted = 0
+                              AND tol.customer_code = #{params.customerCode}
+                              AND tol.learn_complete_cnt &gt; 0
+                              AND tis.status = '15973725579180011047799'
+                            GROUP BY toscd.parent_study_code) my_learn
+                           ON my_learn.parent_study_code = tos.code
+        <!-- 客户专栏学习记录：online_study_type=专栏，parent_study_code=专栏编号；如只看未学完，再放开下一行的注释 -->
+        WHERE tol.deleted = 0
+          AND tol.customer_code = #{params.customerCode}
+          AND tol.online_study_type = '116000633116488888310379'
+        <!-- 仅专栏 -->
+          AND tos.study_type = '116000633116488888310379'
+        <!-- 有权益（已购买）的不限上下架；免费（价格0）的必须上架；付费未购的不展示 -->
+          AND (EXISTS (
+                  SELECT 1 FROM t_customer_online_study tcos
+                  WHERE tcos.online_study_code = tos.code
+                    AND tcos.deleted = 0
+                    AND tcos.equity_customer_code = #{params.customerCode}
+                    AND tcos.status = '1202012231534568888837555'
+                    AND (tcos.is_equity_expire = 'yes_no_no'
+                        OR (tcos.equity_start_date &lt;= now() AND tcos.equity_end_date &gt;= now()))
+              ) OR (COALESCE(tos.unit_price, 0) = 0 AND tos.status = '15973725579180011047799'))
+        ORDER BY tol.update_time DESC
+    </select>
+
+    <!-- 移动端-我的课程（仅专栏）：客户有权益的专栏 + 免费（价格0）专栏，按专栏创建时间倒序 -->
+    <select id="getMyOnlineStudyColumnPage"
+            resultType="com.yoao.plugin.hl.vo.onlineStudy.GetMyOnlineStudyColumnPageDTO">
+        SELECT tos.code AS columnCode,
+               tos.title AS title,
+               tos.name AS name,
+               tos.img_main AS imgMain,
+               tos.unit_price AS unitPrice,
+               tos.initial_price AS initialPrice,
+               tos.category_code AS categoryCode,
+               COALESCE(MAX(sub_count.sub_num), 0) AS subNum,
+               COALESCE(MAX(all_learn.learn_num), 0) AS learnUserNum,
+               COALESCE(MAX(my_learn.learned_num), 0) AS learnedNum
+        FROM t_online_study tos
+            LEFT JOIN t_customer_online_study tcos
+                      ON tcos.online_study_code = tos.code
+                          AND tcos.deleted = 0
+                          <!-- 客户已开通的专栏权益：不设有效期 或 当前在权益有效期内 -->
+                          AND tcos.equity_customer_code = #{params.customerCode}
+                          AND tcos.status = '1202012231534568888837555'
+                          AND (tcos.is_equity_expire = 'yes_no_no'
+                              OR (tcos.equity_start_date &lt;= now() AND tcos.equity_end_date &gt;= now()))
+                 LEFT JOIN (SELECT toscd.parent_study_code,
+                                   COUNT(DISTINCT toscd.online_study_code) AS sub_num
+                            FROM t_online_study_column_dtl toscd
+                                     INNER JOIN t_online_study tis
+                                                ON tis.code = toscd.online_study_code AND tis.deleted = 0
+                            WHERE toscd.deleted = 0
+                              AND tis.status = '15973725579180011047799'
+                            GROUP BY toscd.parent_study_code) sub_count
+                           ON sub_count.parent_study_code = tos.code
+                 LEFT JOIN (SELECT tol.parent_study_code,
+                                   SUM(tol.check_num) AS learn_num
+                            FROM t_customer_online_study_learn tol
+                            WHERE tol.deleted = 0
+                              AND tol.online_study_type = '116000633116488888310379'
+                              AND tol.parent_study_code IS NOT NULL
+                            GROUP BY tol.parent_study_code) all_learn
+                           ON all_learn.parent_study_code = tos.code
+                 LEFT JOIN (SELECT toscd.parent_study_code,
+                                   COUNT(DISTINCT tol.online_study_code) AS learned_num
+                            FROM t_customer_online_study_learn tol
+                                     INNER JOIN t_online_study_column_dtl toscd
+                                                ON toscd.online_study_code = tol.online_study_code
+                                                    AND toscd.deleted = 0
+                                     INNER JOIN t_online_study tis
+                                                ON tis.code = toscd.online_study_code
+                                                    AND tis.deleted = 0
+                            WHERE tol.deleted = 0
+                              AND tol.customer_code = #{params.customerCode}
+                              AND tol.learn_complete_cnt &gt; 0
+                              AND tis.status = '15973725579180011047799'
+                            GROUP BY toscd.parent_study_code) my_learn
+                           ON my_learn.parent_study_code = tos.code
+        WHERE tos.deleted = 0
+        <!-- 仅专栏 -->
+          AND tos.study_type = '116000633116488888310379'
+        <!-- 有权益（已购买）的不限上下架；免费（价格0）的必须上架；付费未购的不展示 -->
+          AND (tcos.online_study_code IS NOT NULL
+              OR (COALESCE(tos.unit_price, 0) = 0 AND tos.status = '15973725579180011047799'))
+        <if test="params.title != null and params.title != ''">
+            AND tos.title LIKE CONCAT('%', #{params.title}, '%')
+        </if>
+        <!-- 同一专栏可能有多条权益，按专栏合并为一行 -->
+        GROUP BY tos.code, tos.title, tos.name, tos.img_main, tos.unit_price, tos.initial_price, tos.category_code
+        <!-- 统一按专栏创建时间倒序 -->
+        ORDER BY MAX(tos.create_time) DESC
+    </select>
+
+    <!-- 移动端-我的收藏（仅专栏）：客户的收藏记录关联出专栏课程，按收藏时间倒序 -->
+    <select id="getMyCollectOnlineStudyColumnPage"
+            resultType="com.yoao.plugin.hl.vo.onlineStudy.GetMyCollectOnlineStudyColumnPageDTO">
+        SELECT tos.code AS columnCode,
+               tos.title AS title,
+               tos.name AS name,
+               tos.img_main AS imgMain,
+               tos.unit_price AS unitPrice,
+               tos.initial_price AS initialPrice,
+               tos.category_code AS categoryCode,
+               toscol.update_time AS collectTime
+        FROM t_online_study_collect toscol
+            INNER JOIN t_online_study tos ON tos.code = toscol.online_study_code AND tos.deleted = 0
+        WHERE toscol.deleted = 0
+        <!-- 客户已收藏的记录 -->
+          AND toscol.customer_code = #{params.customerCode}
+          AND toscol.status = 'yes_no_yes'
+        <!-- 仅专栏 -->
+          AND tos.study_type = '116000633116488888310379'
+        <if test="params.title != null and params.title != ''">
+            AND tos.title LIKE CONCAT('%', #{params.title}, '%')
+        </if>
+        <!-- 按收藏时间倒序 -->
+        ORDER BY toscol.update_time DESC
+    </select>
+
+    <!-- 移动端-学习总时长：客户所有单课（音视频单课）的时长总和
+         = 学习完成次数 × 视频时长 + 当前学习时长；不看单课是否上下架 -->
+    <select id="getCustomerOnlineStudyTotalDuration" resultType="java.lang.Long">
+        SELECT COALESCE(SUM(COALESCE(tol.learn_complete_cnt, 0) * COALESCE(tsv.media_time, 0)
+                                + COALESCE(tol.learn_duration_time, 0)), 0)
+        FROM t_customer_online_study_learn tol
+            INNER JOIN t_online_study_video tsv ON tsv.online_study_code = tol.online_study_code AND tsv.deleted = 0
+        WHERE tol.deleted = 0
+          AND tol.customer_code = #{params.customerCode}
+          AND tol.online_study_type = '116000632946488888137265'
+    </select>
+
+    <!-- 移动端-专栏详情第一步：查专栏信息（单条）+ 专栏学习人数 -->
+    <select id="getCustomerOnlineStudyColumnDetail"
+            resultType="com.yoao.plugin.hl.vo.onlineStudy.GetCustomerOnlineStudyColumnInfoDTO">
+        SELECT tos.code AS columnCode,
+               tos.title,
+               tos.name,
+               tos.img_main AS imgMain,
+               tos.intro,
+               tos.study_details AS studyDetails,
+               tos.unit_price AS unitPrice,
+               tos.category_code AS categoryCode,
+               COALESCE(all_learn.learn_num, 0) AS learnUserNum,
+               tlearn.online_study_seq AS onlineStudySeq,
+               tlearn.learn_duration_time AS learnDurationTime,
+               tlearn.learn_complete_cnt AS learnCompleteCnt,
+               tlearn.check_num AS checkNum,
+               <!-- 是否收藏：该客户在收藏表 t_online_study_collect 中存在已收藏记录即为是 -->
+               CASE WHEN EXISTS(SELECT 1
+                                FROM t_online_study_collect tosc
+                                WHERE tosc.online_study_code = tos.code
+                                  AND tosc.customer_code = #{params.customerCode}
+                                  AND tosc.status = 'yes_no_yes'
+                                  AND tosc.deleted = 0)
+                    THEN 'yes_no_yes' ELSE 'yes_no_no' END AS isCollected
+        FROM t_online_study_column tosco
+            INNER JOIN t_online_study tos ON tos.code = tosco.online_study_code AND tos.deleted = 0
+        <!-- 学习人数：专栏下所有子集的查看次数累加（与专栏列表口径保持一致） -->
+            LEFT JOIN (SELECT tol.parent_study_code,
+                                   SUM(tol.check_num) AS learn_num
+                            FROM t_customer_online_study_learn tol
+                            WHERE tol.deleted = 0
+                              AND tol.online_study_type = '116000633116488888310379'
+                              AND tol.parent_study_code IS NOT NULL
+                            GROUP BY tol.parent_study_code) all_learn
+                           ON all_learn.parent_study_code = tos.code
+        <!-- 该客户在专栏上的学习进度（按专栏汇总，避免一个客户多条学习记录放大行数）-->
+            LEFT JOIN (SELECT tol.parent_study_code,
+                              MAX(tol.online_study_seq) AS online_study_seq,
+                              SUM(COALESCE(tol.learn_duration_time, 0)) AS learn_duration_time,
+                              SUM(COALESCE(tol.learn_complete_cnt, 0)) AS learn_complete_cnt,
+                              SUM(COALESCE(tol.check_num, 0)) AS check_num
+                       FROM t_customer_online_study_learn tol
+                       WHERE tol.deleted = 0
+                         AND tol.online_study_type = '116000633116488888310379'
+                         AND tol.customer_code = #{params.customerCode}
+                         AND tol.parent_study_code IS NOT NULL
+                       GROUP BY tol.parent_study_code) tlearn
+                   ON tlearn.parent_study_code = tos.code
+        WHERE tosco.deleted = 0
+          AND tos.code = #{params.columnCode}
+          AND tos.study_type = '116000633116488888310379'
+        <!-- 上架即可见；已购买（有有效权益）的专栏下架后仍可见；未购且下架视为不存在 -->
+          AND (tos.status = '15973725579180011047799'
+              OR EXISTS (SELECT 1 FROM t_customer_online_study tcos
+                         WHERE tcos.online_study_code = tos.code
+                           AND tcos.deleted = 0
+                           AND tcos.equity_customer_code = #{params.customerCode}
+                           AND tcos.status = '1202012231534568888837555'
+                           AND (tcos.is_equity_expire = 'yes_no_no'
+                               OR (tcos.equity_start_date &lt;= now() AND tcos.equity_end_date &gt;= now()))))
+    </select>
+
+    <!-- 移动端-专栏详情第二步：查子集（目录/章节）列表，一行一个子集 -->
+    <select id="getCustomerOnlineStudyColumnChapterList"
+            resultType="com.yoao.plugin.hl.vo.onlineStudy.GetCustomerOnlineStudyColumnDetailDTO">
+        SELECT tsub.code AS chapterCode,
+               tsub.title AS chapterTitle,
+               tdl.sort_no AS sortNo,
+               tsv.media_time AS mediaTime,
+               tsv.media_type AS mediaType,
+               tsv.media_resource_type AS mediaResourceType,
+               tsv.free_time AS freeTime,
+               tlearn.learn_duration_time AS learnDurationTime,
+               tlearn.learn_complete_cnt AS learnCompleteCnt,
+               tlearn.update_time AS lastLearnTime
+        FROM t_online_study_column_dtl tdl
+        <!-- 目录：专栏下关联的子集，按 sort_no 排出第1节、第2节… -->
+                 INNER JOIN t_online_study tsub ON tsub.code = tdl.online_study_code AND tsub.deleted = 0
+        <!-- 子集的音视频信息（时长、正片/预告片播放地址） -->
+                 LEFT JOIN t_online_study_video tsv ON tsv.online_study_code = tsub.code AND tsv.deleted = 0
+        <!-- 该客户在这个子集上的学习进度（学习进度表 t_customer_online_study_learn）：学习时长/完成次数，没学过就是空 -->
+                 LEFT JOIN t_customer_online_study_learn tlearn ON tlearn.online_study_code = tsub.code
+                     AND tlearn.customer_code = #{params.customerCode}
+                     AND tlearn.online_study_type = '116000632946488888137265'
+                     AND tlearn.deleted = 0
+        WHERE tdl.deleted = 0
+          AND tdl.parent_study_code = #{params.columnCode}
+          AND tsub.status = '15973725579180011047799'
+        ORDER BY tdl.sort_no ASC, tsub.create_time ASC
+    </select>
+
+    <!-- 移动端-单课播放信息：单课（t_online_study）联表主图 + 音视频播放资源 + 所属专栏 -->
+    <select id="getOnlineStudyPlayInfo"
+            resultType="com.yoao.plugin.hl.vo.onlineStudy.GetOnlineStudyPlayInfoDTO">
+        SELECT tsub.code AS onlineStudyCode,
+               tdl.parent_study_code AS columnCode,
+               tsub.img_main AS imgMain,
+               tcol.unit_price AS columnUnitPrice,
+               tcol.status AS columnStatus,
+               tsv.media_time AS mediaTime,
+               tsv.positive_media AS positiveMedia,
+               tsv.trailer_media AS trailerMedia,
+               tsv.media_type AS mediaType,
+               tsv.media_resource_type AS mediaResourceType,
+               tsv.free_time AS freeTime
+        FROM t_online_study tsub
+        <!-- 单课的音视频播放信息 -->
+                 LEFT JOIN t_online_study_video tsv ON tsv.online_study_code = tsub.code AND tsv.deleted = 0
+        <!-- 单课所属的专栏目录，取所属专栏编码 -->
+                 LEFT JOIN t_online_study_column_dtl tdl ON tdl.online_study_code = tsub.code AND tdl.deleted = 0
+        <!-- 所属专栏信息：取专栏价格 -->
+                 LEFT JOIN t_online_study tcol ON tcol.code = tdl.parent_study_code AND tcol.deleted = 0
+        WHERE tsub.deleted = 0
+          AND tsub.code = #{params.onlineStudyCode}
+        LIMIT 1
+    </select>
+</mapper>

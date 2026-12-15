@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.SurveyVoteVersionsMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.SurveyVoteVersionsDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="vote_name" property="voteName" />
+        <result column="survey_vote_code" property="surveyVoteCode" />
+        <result column="status" property="status" />
+        <result column="is_again_vote" property="isAgainVote" />
+        <result column="title_show" property="titleShow" />
+        <result column="vote_result" property="voteResult" />
+        <result column="vote_result_show" property="voteResultShow" />
+        <result column="is_configuration_user_identity" property="isConfigurationUserIdentity" />
+        <result column="poster_url" property="posterUrl" />
+        <result column="is_skip" property="isSkip" />
+        <result column="is_general_report" property="isGeneralReport" />
+        <result column="report_analyse" property="reportAnalyse" />
+        <result column="report_push" property="reportPush" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, vote_name, survey_vote_code, status, is_again_vote, title_show, vote_result, vote_result_show, is_configuration_user_identity, poster_url, is_skip, is_general_report, report_analyse, report_push
+    </sql>
+    <select id="getRelevanceVoteInfo"
+            resultType="com.yoao.plugin.hl.dto.title.dto.RelevancePaperOrVoteInfoDTO">
+        select svv.survey_vote_code as code,
+        svv.code as versionsCode,
+        svv.vote_name as name,
+        svv.status,
+        COALESCE(svm.num1, 0) + COALESCE(svd.num2, 0) AS titleNum,
+        COALESCE(pc.answerNum, 0) as answerNum
+        from t_survey_vote_versions svv
+        LEFT JOIN (
+        SELECT
+        survey_vote_versions_code,
+        COUNT(1) AS num1
+        FROM t_survey_vote_matrix
+        WHERE deleted = 0
+        GROUP BY survey_vote_versions_code
+        ) svm ON svm.survey_vote_versions_code = svv.code
+        LEFT JOIN (
+        SELECT
+        survey_vote_versions_code,
+        COUNT(1) AS num2
+        FROM t_survey_vote_dtl
+        WHERE deleted = 0
+        AND belong_matrix_code IS NULL
+        GROUP BY survey_vote_versions_code
+        ) svd ON svd.survey_vote_versions_code = svv.code
+        left join (
+        select survey_vote_code ,count(distinct customer_code) as answerNum
+        from t_survey_vote_customer
+        where deleted = 0
+        and  is_submit = 'yes_no_yes'
+        and entrance_code =#{params.lessonCode}
+        <if test="params.customerCodes != null and params.customerCodes != '' and params.customerCodes.size()!=0">
+            AND customer_code IN
+            <foreach collection="params.customerCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        group by survey_vote_code
+        )pc on pc.survey_vote_code = svv.survey_vote_code
+        where svv.deleted = 0
+        <if test="params.voteVersionsCodes != null and params.voteVersionsCodes != ''">
+            AND svv.code IN
+            <foreach collection="params.voteVersionsCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+    </select>
+
+</mapper>

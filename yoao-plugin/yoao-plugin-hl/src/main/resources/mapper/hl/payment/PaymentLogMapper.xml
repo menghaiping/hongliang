@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.payment.PaymentLogMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.boot.pay.entity.PaymentLogEntity">
+        <result column="id" property="id"/>
+
+        <result column="code" property="code"/>
+        <result column="user_code" property="userCode"/>
+        <result column="service_name" property="serviceName"/>
+        <result column="service_type" property="serviceType"/>
+        <result column="payment_id" property="paymentId"/>
+        <result column="trade_type" property="tradeType"/>
+        <result column="amount" property="amount"/>
+        <result column="ccy" property="ccy"/>
+        <result column="trade_no" property="tradeNo"/>
+        <result column="trade_name" property="tradeName"/>
+        <result column="trade_begin_time" property="tradeBeginTime"/>
+        <result column="trade_end_time" property="tradeEndTime"/>
+        <result column="trade_expire_time" property="tradeExpireTime"/>
+        <result column="trade_pay_time" property="tradePayTime"/>
+        <result column="status" property="status"/>
+        <result column="request_params" property="requestParams"/>
+        <result column="response_params" property="responseParams"/>
+        <result column="response_time" property="responseTime"/>
+        <result column="return_params" property="returnParams"/>
+        <result column="result_code" property="resultCode"/>
+        <result column="result_msg" property="resultMsg"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="mq_status" property="mqStatus"/>
+        <result column="refund_no" property="refundNo"/>
+        <result column="third_refund_no" property="thirdRefundNo"/>
+        <result column="verified_response_params" property="verifiedResponseParams"/>
+        <result column="payment_config_code" property="paymentConfigCode"/>
+    </resultMap>
+</mapper>

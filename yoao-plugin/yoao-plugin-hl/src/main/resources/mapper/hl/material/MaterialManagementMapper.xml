@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.material.MaterialManagementMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.material.MaterialManagementEntity">
+        <id column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="category_name" property="categoryName"/>
+        <result column="tree_encode" property="treeEncode"/>
+        <result column="is_leaf" property="isLeaf"/>
+        <result column="parent_code" property="parentCode"/>
+        <result column="path_name" property="pathName"/>
+        <result column="path_id" property="pathId"/>
+        <result column="positive_media" property="positiveMedia"/>
+        <result column="media_time" property="mediaTime"/>
+        <result column="media_type" property="mediaType"/>
+        <result column="default_play" property="defaultPlay"/>
+        <result column="media_resource_type" property="mediaResourceType"/>
+        <result column="cover_img" property="coverImg"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id
+        , code
+        , category_name
+        , tree_encode
+        , is_leaf
+        , parent_code
+        , path_name
+        , path_id
+        , positive_media
+        , media_time
+        , media_type
+        , default_play
+        , media_resource_type
+        , cover_img
+        , create_by
+        , update_by
+        , create_time
+        , update_time
+        , deleted
+    </sql>
+    <!-- 分页查询直接挂在指定节点下的素材（不含下级类目中的素材） -->
+    <select id="getMaterialListByCodePage"
+            resultType="com.yoao.plugin.hl.entity.material.MaterialManagementEntity">
+            SELECT
+            <include refid="Base_Column_List"/>
+            FROM t_material_management
+            WHERE deleted = 0
+            AND parent_code = #{params.code}
+            AND positive_media IS NOT NULL
+            AND positive_media != ''
+            <if test="params.categoryName != null and params.categoryName != ''">
+                AND category_name LIKE CONCAT('%', #{params.categoryName}, '%')
+            </if>
+            ORDER BY id ASC
+    </select>
+
+</mapper>

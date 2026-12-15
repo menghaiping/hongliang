@@ -1,0 +1,33 @@
+package com.yoao.plugin.system.dto;
+
+import com.yoao.boot.common.BaseRequest;
+import com.yoao.boot.validation.FlagValue;
+import com.yoao.boot.validation.IdValue;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+@Data
+@EqualsAndHashCode(callSuper = true)
+@Schema(description = "Role save request")
+public class RoleSaveRequest extends BaseRequest {
+
+    @IdValue
+    @Schema(description = "Role ID", example = "1")
+    private Long id;
+
+    @NotBlank
+    @Schema(description = "Role name", example = "admin-role", requiredMode = Schema.RequiredMode.REQUIRED)
+    private String name;
+
+    @Schema(description = "Sort order", example = "0", defaultValue = "0")
+    private Integer sortOrder = 0;
+
+    @FlagValue
+    @Schema(description = "Status", example = "1", defaultValue = "1")
+    private Integer status = 1;
+
+    @Schema(description = "Remark", example = "system role")
+    private String remark;
+}

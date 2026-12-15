@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.TitleBannerMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.TitleBannerDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="title_code" property="titleCode" />
+        <result column="title_versions_code" property="titleVersionsCode" />
+        <result column="material_type" property="materialType" />
+        <result column="material_path" property="materialPath" />
+        <result column="material_sort" property="materialSort" />
+        <result column="relevance_code" property="relevanceCode" />
+        <result column="content_type" property="contentType" />
+        <result column="file_upload_type" property="fileUploadType" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        create_by, update_by, code, title_code, title_versions_code, material_type, material_path, material_sort, relevance_code, content_type,file_upload_type
+    </sql>
+
+</mapper>

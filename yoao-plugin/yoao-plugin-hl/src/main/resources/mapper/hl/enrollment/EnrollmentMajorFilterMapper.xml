@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentMajorFilterMapper">
+
+    <!-- 分页查询报考专业筛选列表 -->
+    <select id="getMajorFilterPage" resultType="com.yoao.plugin.hl.vo.enrollment.GetMajorFilterPageResp">
+        SELECT
+            m.id,
+            m.junior_code AS juniorCode,
+            m.junior_name AS juniorName,
+            m.major_code AS majorCode,
+            m.major_name AS majorName,
+            m.exam_subject AS examSubject,
+            s.school_name AS schoolName,
+            s.school_type AS schoolType,
+            s.study_location AS studyCity,
+            s.duration_years AS durationYears,
+            m.year
+        FROM enrollment_junior_major_mapping m
+        LEFT JOIN enrollment_school_major s ON m.major_code = s.major_code AND m.year = s.year
+        <where>
+            m.deleted = 0
+            <if test="params.year != null">
+                AND m.year = #{params.year}
+            </if>
+            <if test="params.juniorName != null and params.juniorName != ''">
+                AND m.junior_name LIKE CONCAT('%', #{params.juniorName}, '%')
+            </if>
+            <if test="params.juniorCode != null and params.juniorCode != ''">
+                AND m.junior_code = #{params.juniorCode}
+            </if>
+            <if test="params.examSubject != null and params.examSubject != ''">
+                AND m.exam_subject LIKE CONCAT('%', #{params.examSubject}, '%')
+            </if>
+            <if test="params.studyCity != null and params.studyCity != ''">
+                AND s.study_location LIKE CONCAT('%', #{params.studyCity}, '%')
+            </if>
+            <if test="params.schoolType != null and params.schoolType != ''">
+                AND s.school_type = #{params.schoolType}
+            </if>
+            <if test="params.majorName != null and params.majorName != ''">
+                AND m.major_name LIKE CONCAT('%', #{params.majorName}, '%')
+            </if>
+        </where>
+        ORDER BY m.year DESC, m.junior_name ASC
+    </select>
+
+    <!-- 查询考试科目列表（用于筛选） -->
+    <select id="getExamSubjectList" resultType="java.lang.String">
+        SELECT DISTINCT exam_subject
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        <if test="year != null">
+            AND year = #{year}
+        </if>
+        AND exam_subject IS NOT NULL
+        ORDER BY exam_subject
+    </select>
+
+    <!-- 查询就读城市列表（用于筛选） -->
+    <select id="getStudyCityList" resultType="java.lang.String">
+        SELECT DISTINCT study_location
+        FROM enrollment_school_major
+        WHERE deleted = 0
+        <if test="year != null">
+            AND year = #{year}
+        </if>
+        AND study_location IS NOT NULL
+        ORDER BY study_location
+    </select>
+
+    <!-- 查询办学性质列表（用于筛选） -->
+    <select id="getSchoolTypeList" resultType="java.lang.String">
+        SELECT DISTINCT school_type
+        FROM enrollment_school_major
+        WHERE deleted = 0
+        <if test="year != null">
+            AND year = #{year}
+        </if>
+        AND school_type IS NOT NULL
+        ORDER BY school_type
+    </select>
+
+    <!-- 查询专科专业名称列表（用于自动补全） -->
+    <select id="getJuniorNameList" resultType="java.lang.String">
+        SELECT DISTINCT junior_name
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        <if test="juniorName != null and juniorName != ''">
+            AND junior_name LIKE CONCAT('%', #{juniorName}, '%')
+        </if>
+        ORDER BY junior_name
+        LIMIT 20
+    </select>
+
+</mapper>

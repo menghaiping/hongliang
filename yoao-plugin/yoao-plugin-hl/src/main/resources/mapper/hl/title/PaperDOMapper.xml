@@ -1,0 +1,643 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.PaperMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.PaperDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="paper_name" property="paperName" />
+        <result column="explain" property="explain" />
+        <result column="title_show" property="titleShow" />
+        <result column="answer_time" property="answerTime" />
+        <result column="is_answer_show_score" property="isAnswerShowScore" />
+        <result column="is_jump" property="isJump" />
+        <result column="is_again_answer" property="isAgainAnswer" />
+        <result column="score" property="score" />
+        <result column="status" property="status" />
+        <result column="other_configuration" property="otherConfiguration" />
+        <result column="is_configuration_explain" property="isConfigurationExplain" />
+        <result column="is_configuration_time" property="isConfigurationTime" />
+        <result column="poster_url" property="posterUrl" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, paper_name, tag, explain, title_show, answer_time, is_answer_show_score, is_jump, is_again_answer, score, status, poster_url
+    </sql>
+    <select id="addTestPaperList" resultType="com.yoao.plugin.hl.dto.title.dto.AddTestPaperListDTO">
+        select p.code as paperCode,
+        p.paper_name as paperName,
+        p.paper_versions_code as paperVersionsCode,
+        p.score,
+        p.status,
+        p.create_time as gmtCreate,
+        pd.titleNum
+        from t_paper as p
+        left join (select count(1) as titleNum, paper_versions_code
+        from t_paper_dtl
+        where deleted = 0
+        group by paper_versions_code) pd on pd.paper_versions_code = p.paper_versions_code
+        where p.deleted = 0
+        and p.status != '117030551131988888105917'
+        <if test="params.paperName != null and params.paperName != ''">
+            AND p.paper_name LIKE CONCAT('%',#{params.paperName},'%')
+        </if>
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">ASC</when>
+                <otherwise>DESC</otherwise>
+            </choose>
+        </if>
+    </select>
+    <select id="relevancePaperPage" resultType="com.yoao.plugin.hl.dto.title.dto.RelevancePaperPageDTO">
+        SELECT pd.paper_code AS paperCode,
+        p.paper_name AS paperName,
+        p.status,
+        p.create_time,
+        '1' AS paperType,
+        COALESCE(pc.answerNum, 0) AS answerNum,
+        CASE WHEN tv.code = pd.title_versions_code THEN 'yes_no_yes' ELSE 'yes_no_no' END AS isNewest
+        FROM t_paper_dtl pd
+        INNER JOIN t_paper p ON pd.paper_code = p.code AND p.deleted = 0
+        LEFT JOIN (
+        SELECT code, title_code
+        FROM t_title_versions
+        WHERE title_code = #{params.titleCode}
+        ORDER BY create_time DESC
+        LIMIT 1
+        ) tv ON tv.code = pd.title_versions_code
+        left join (
+            select count(1) as answerNum,paper_code
+            from t_paper_customer
+            where deleted = 0
+            group by paper_code
+        )pc on pc.paper_code = pd.paper_code
+        WHERE pd.title_code = #{params.titleCode} AND pd.deleted = 0
+        and pd.paper_versions_code = p.paper_versions_code
+        <if test="params.status != null and params.status != ''">
+            AND p.status = #{params.status}
+        </if>
+        <if test="params.isNewest != null and params.isNewest != ''">
+            AND CASE WHEN tv.code = pd.title_versions_code THEN 'yes_no_yes' ELSE 'yes_no_no' END =  #{params.isNewest}
+        </if>
+
+<!--        UNION ALL-->
+
+<!--        SELECT pd.paper_code AS paperCode,-->
+<!--        v.vote_name AS paperName,-->
+<!--        v.status,-->
+<!--        v.create_time,-->
+<!--        '2' AS paperType,-->
+<!--        COALESCE(pc.answerNum, 0) AS answerNum,-->
+<!--        CASE WHEN tv.code = pd.title_versions_code THEN 'yes_no_yes' ELSE 'yes_no_no' END AS isNewest-->
+<!--        FROM t_paper_dtl pd-->
+<!--        INNER JOIN t_vote v ON pd.paper_code = v.code AND v.deleted = 0-->
+<!--        LEFT JOIN (-->
+<!--        SELECT code, title_code-->
+<!--        FROM t_title_versions-->
+<!--        WHERE title_code =#{params.titleCode}-->
+<!--        ORDER BY create_time DESC-->
+<!--        LIMIT 1-->
+<!--        ) tv ON tv.code = pd.title_versions_code-->
+<!--        left join (-->
+<!--        select count(1) as answerNum,paper_code-->
+<!--        from t_paper_customer-->
+<!--        where deleted = 0-->
+<!--        group by paper_code-->
+<!--        )pc on pc.paper_code = pd.paper_code-->
+<!--        WHERE pd.title_code = #{params.titleCode} AND pd.deleted = 0-->
+<!--        and pd.paper_versions_code = v.vote_versions_code-->
+<!--        <if test="params.status != null and params.status != ''">-->
+<!--            AND v.status = #{params.status}-->
+<!--        </if>-->
+<!--        <if test="params.isNewest != null and params.isNewest != ''">-->
+<!--            AND CASE WHEN tv.code = pd.title_versions_code THEN 'yes_no_yes' ELSE 'yes_no_no' END =  #{params.isNewest}-->
+<!--        </if>-->
+
+        UNION ALL
+
+        SELECT svd.survey_vote_code AS paperCode,
+        sv.vote_name AS paperName,
+        sv.status,
+        sv.create_time,
+        '3' AS paperType,
+        COALESCE(pc.answerNum, 0) AS answerNum,
+        CASE WHEN tv.code = svd.title_versions_code THEN 'yes_no_yes' ELSE 'yes_no_no' END AS isNewest
+        FROM t_survey_vote_dtl svd
+        INNER JOIN t_survey_vote sv ON svd.survey_vote_code = sv.code AND sv.deleted = 0
+        LEFT JOIN (
+        SELECT code, title_code
+        FROM t_title_versions
+        WHERE title_code = #{params.titleCode}
+        ORDER BY create_time DESC
+        LIMIT 1
+        ) tv ON tv.code = svd.title_versions_code
+        left join (
+        select count(1) as answerNum,survey_vote_code
+        from t_survey_vote_customer
+        where deleted = 0
+        group by survey_vote_code
+        )pc on pc.survey_vote_code = svd.survey_vote_code
+        WHERE svd.title_code = #{params.titleCode} AND svd.deleted = 0
+        and svd.survey_vote_versions_code = sv.survey_vote_versions_code
+        <if test="params.status != null and params.status != ''">
+            AND sv.status = #{params.status}
+        </if>
+        <if test="params.isNewest != null and params.isNewest != ''">
+            AND CASE WHEN tv.code = svd.title_versions_code THEN 'yes_no_yes' ELSE 'yes_no_no' END =  #{params.isNewest}
+        </if>
+
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">ASC</when>
+                <otherwise>DESC</otherwise>
+            </choose>
+        </if>
+    </select>
+    <select id="paperPage" resultType="com.yoao.plugin.hl.dto.title.dto.PaperPageDTO">
+        select
+        p.code as paperCode,
+        p.paper_name as paperName,
+        p.score,
+        p.status,
+        p.create_time as gmtCreate,
+        p.update_time as gmtModified,
+        p.create_by as createBy,
+        p.update_by as updateBy,
+        p.test_type as testType,
+        p.choose_title_type as chooseTitleType,
+        p.choose_title_num as chooseTitleNum,
+        p.belong_group as belongGroup,
+        p.paper_versions_code as paperVersionsCode,
+        COALESCE(pd.titleNum,0) as titleNum,
+        COALESCE(pc.answerTimes,0) as answerTimes
+        from t_paper p
+        LEFT JOIN (
+        SELECT paper_versions_code,COUNT(1) AS titleNum
+        FROM t_paper_dtl
+        GROUP BY paper_versions_code
+        ) pd ON pd.paper_versions_code = p.paper_versions_code
+        LEFT JOIN (
+        SELECT DISTINCT paper_code,COUNT(1) AS answerTimes
+        FROM t_paper_customer
+        where deleted =0 and submit_time is not null
+        GROUP BY paper_code
+        ) pc ON pc.paper_code = p.code
+        where p.deleted = 0
+        <if test="params.paperCodes != null and params.paperCodes != ''">
+            AND p.code IN
+            <foreach collection="params.paperCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.excludeCodes != null and params.excludeCodes != ''">
+--          课中作业使用
+            AND p.code NOT IN
+            <foreach collection="params.excludeCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.statusList != null and params.statusList != ''">
+            AND p.status IN
+            <foreach collection="params.statusList" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.paperCode !=null and params.paperCode != ''">
+            and  p.code = #{params.paperCode}
+        </if>
+        <if test="params.belongGroup != null and params.belongGroup != ''">
+            AND p.belong_group = #{params.belongGroup}
+        </if>
+        <if test="params.createBy != null and params.createBy != ''">
+            AND p.create_by = #{params.createBy}
+        </if>
+        <if test="params.updateBy != null and params.updateBy != ''">
+            AND p.update_by = #{params.updateBy}
+        </if>
+        <if test="params.testType != null and params.testType != ''">
+            AND p.test_type = #{params.testType}
+        </if>
+        <if test="params.chooseTitleType != null and params.chooseTitleType != ''">
+            AND p.choose_title_type = #{params.chooseTitleType}
+        </if>
+        <if test="params.paperName != null and params.paperName != ''">
+            AND p.paper_name LIKE CONCAT('%',#{params.paperName},'%')
+        </if>
+          <!--如果选题方式是固定选题 题目数筛选->真实题目数    如果选题方式是随机抽题 题目数筛选->抽取的题目数    -->
+        <if test="params.titleNumBegin != null">
+            AND
+            (CASE
+                WHEN p.choose_title_type = '117811528165788888245054' THEN COALESCE(pd.titleNum, 0)
+                ELSE p.choose_title_num
+                END) &gt;= #{params.titleNumBegin}
+        </if>
+        <if test="params.titleNumEnd != null">
+            AND
+            (CASE
+            WHEN p.choose_title_type = '117811528165788888245054' THEN COALESCE(pd.titleNum, 0)
+            ELSE p.choose_title_num
+            END) &lt;= #{params.titleNumEnd}
+        </if>
+        <if test="params.answerTimesBegin != null">
+            AND COALESCE(pc.answerTimes,0) &gt;= #{params.answerTimesBegin}
+        </if>
+        <if test="params.answerTimesEnd != null">
+            AND COALESCE(pc.answerTimes,0) &lt;= #{params.answerTimesEnd}
+        </if>
+        <if test="params.gmtCreateBegin != null">
+            AND p.create_time &gt;= #{params.gmtCreateBegin}
+        </if>
+        <if test="params.gmtCreateEnd != null">
+            AND p.create_time &lt;= #{params.gmtCreateEnd}
+        </if>
+        <if test="params.gmtModifiedBegin != null">
+            AND p.update_time &gt;= #{params.gmtModifiedBegin}
+        </if>
+        <if test="params.gmtModifiedEnd != null">
+            AND p.update_time &lt;= #{params.gmtModifiedEnd}
+        </if>
+        GROUP BY
+        p.code,
+        p.paper_name,
+        p.score,
+        p.status,
+        p.create_time,
+        p.update_time,
+        p.create_by,
+        p.update_by,
+        p.test_type,
+        p.choose_title_type,
+        p.choose_title_num,
+        p.belong_group,
+        p.paper_versions_code,
+        pd.titleNum,
+        pc.answerTimes
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">ASC</when>
+                <otherwise>DESC</otherwise>
+            </choose>
+        </if>
+    </select>
+    <select id="getRelevancePaperInfo"
+            resultType="com.yoao.plugin.hl.dto.title.dto.RelevancePaperOrVoteInfoDTO">
+        select pv.paper_code as code,
+        pv.code as versionsCode,
+        pv.paper_name as name,
+        pv.status,
+        pv.score,
+        pv.choose_title_type as chooseTitleType,
+        case when pv.choose_title_type = '117811528269778888327675' then pv.choose_title_num else pd.titleNum end as titleNum,
+        CASE WHEN EXISTS (
+        SELECT 1
+        FROM t_paper_dtl pd2
+        JOIN t_title_versions tv ON tv.code = pd2.title_versions_code AND tv.deleted = 0
+        WHERE pd2.deleted = 0
+        AND pd2.paper_versions_code = pv.code
+        AND tv.title_type IN ('117029714555998888572884', '117029714703588888244909')
+        ) THEN 'yes_no_yes' ELSE 'yes_no_no' END AS isHaveSubjectivity,
+        <choose>
+            <when test="params.customerCodes != null and !params.customerCodes.isEmpty()">
+                COALESCE(pc.commentNum, 0) as commentNum,
+                COALESCE(pc.noCommentNum, 0) as noCommentNum,
+                COALESCE(pc.answerNum, 0) as answerNum
+            </when>
+            <otherwise>
+                0 as commentNum,
+                0 as noCommentNum,
+                0 as answerNum
+            </otherwise>
+        </choose>
+        from t_paper_versions pv
+        left join (
+        select paper_versions_code ,count(1) as titleNum
+        from t_paper_dtl
+        where deleted = 0
+        group by paper_versions_code
+        )pd on pd.paper_versions_code = pv.code
+        <if test="params.customerCodes != null and params.customerCodes != '' and params.customerCodes.size()!=0">
+            left join (
+            select paper_code ,
+            count(distinct customer_code) as answerNum,
+            SUM(CASE WHEN comment_customer_code IS NOT NULL THEN 1 ELSE 0 END) AS commentNum,
+            SUM(CASE WHEN comment_customer_code IS NULL THEN 1 ELSE 0 END) AS noCommentNum
+            from t_paper_customer
+            where deleted = 0
+            and entrance_code = #{params.lessonCode}
+            AND customer_code IN
+            <foreach collection="params.customerCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+            group by paper_code
+            )pc on pc.paper_code = pv.paper_code
+        </if>
+        where pv.deleted = 0
+        <if test="params.paperVersionsCodes != null and params.paperVersionsCodes != ''">
+            AND pv.code IN
+            <foreach collection="params.paperVersionsCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+    </select>
+    <select id="getCustomerTestUserLecturer"
+            resultType="com.yoao.plugin.hl.dto.title.dto.GetCustomerTestUserLecturerDTO">
+        SELECT ttbrc.belong_module  AS belongModule,
+               ttbrc.relevance_code AS versionsCode,
+               CASE
+                   WHEN ttbrc.belong_module = '117260403809708888381830' THEN pv.paper_name
+                   ELSE vv.vote_name
+                   END  AS name,
+               CASE
+                   WHEN ttbrc.belong_module = '117260403809708888381830' THEN pv.paper_code
+                   ELSE vv.vote_code
+                   END  AS code
+        FROM t_title_blank_relevance_course ttbrc
+                 LEFT JOIN t_paper_versions pv ON pv.code = ttbrc.relevance_code AND pv.deleted = 0
+                 LEFT JOIN t_vote_versions vv ON vv.code = ttbrc.relevance_code AND vv.deleted = 0
+        WHERE ttbrc.deleted = 0
+          AND ttbrc.product_type = '117241388410048888736383'
+          AND relevance_product_code = #{courseCode}
+
+    </select>
+    <select id="excellentTestList" resultType="com.yoao.plugin.hl.dto.title.dto.ExcellentTestListDTO">
+        select name,
+               code,
+               versionsCode,
+               belongModule,
+               customerCode,
+               submitTime,
+               paperCustomerCode,
+               commentCustomerCode,
+               commentIdentityName,
+               isExcellent
+        from (select pv.paper_name                         as name,
+                     pv.paper_code                         as code,
+                     pv.code                               as versionsCode,
+                     '117260403809708888381830'            as belongModule,
+                     tpc.customer_code                     as customerCode,
+                     tpc.submit_time                       as submitTime,
+                     tpc.code                              as paperCustomerCode,
+                     tpc.comment_customer_code             as commentCustomerCode,
+                     tpc.comment_identity_name             as commentIdentityName,
+                     case when tpc.is_excellent = 'yes_no_yes' then 'yes_no_yes' else 'yes_no_no' end as isExcellent
+              from t_paper_customer tpc
+                       inner join t_paper_versions pv on tpc.paper_versions_code = pv.code
+              where tpc.deleted = 0
+                and (tpc.is_excellent = 'yes_no_yes' or tpc.comment_customer_code is not null)
+                and tpc.entrance_code = #{params.offlineLessonCode}
+                and tpc.paper_versions_code = #{params.versionsCode}
+              union
+              select vv.vote_name                          as name,
+                     vv.vote_code                          as code,
+                     vv.code                               as versionsCode,
+                     '117260403937458888733679'            as belongModule,
+                     tpc.customer_code                     as customerCode,
+                     tpc.submit_time                       as submitTime,
+                     tpc.code                              as paperCustomerCode,
+                     tpc.comment_customer_code             as commentCustomerCode,
+                     tpc.comment_identity_name             as commentIdentityName,
+                     case when tpc.is_excellent = 'yes_no_yes' then 'yes_no_yes' else 'yes_no_no' end as isExcellent
+              from t_paper_customer tpc
+                       inner join t_vote_versions vv on tpc.paper_versions_code = vv.code
+              where tpc.deleted = 0
+                and (tpc.is_excellent = 'yes_no_yes' or tpc.comment_customer_code is not null)
+                and tpc.entrance_code = #{params.offlineLessonCode}
+                and tpc.paper_versions_code = #{params.versionsCode}) as results
+        order by case when isExcellent = 'yes_no_yes' then 1 else 2 end,
+                 submitTime DESC;
+
+    </select>
+    <select id="getPaperOrVoteName" resultType="com.yoao.plugin.hl.dto.title.dto.PaperOrVoteNameDTO">
+        select paper_name as paperOrVoteName,
+        code as versionsCode,
+        1 as paperOrVoteType
+        from t_paper_versions
+        where deleted = 0
+        and code in
+        <foreach collection="versionsCodes" item="item" index="index" separator="," open="(" close=")">
+            #{item}
+        </foreach>
+        union all
+        select vote_name as paperOrVoteName,
+        code as versionsCode,
+        2 as paperOrVoteType
+        from t_vote_versions
+        where deleted = 0
+        and code in
+        <foreach collection="versionsCodes" item="item" index="index" separator="," open="(" close=")">
+            #{item}
+        </foreach>
+    </select>
+    <select id="getCustomerNoDoTestPage"
+            resultType="com.yoao.plugin.hl.dto.title.dto.GetCustomerNoDoTestPageDTO">
+        SELECT pph.relation_code as lessonCode,
+               COUNT(DISTINCT pph2.id) AS testNum
+        FROM t_paper_push_his pph
+--             INNER JOIN t_paper_versions pv ON pv.code = pph.paper_versions_code AND pv.deleted = 0
+            INNER JOIN t_paper_push_his pph2 on pph2.relation_code = pph.relation_code and pph2.deleted = 0
+            LEFT JOIN t_paper_customer pc ON pc.paper_versions_code = pph.paper_versions_code
+                                                 AND pc.entrance_code = pph.relation_code
+                                                 AND pc.customer_code = #{params.customerCode}
+                                                 AND pc.deleted = 0
+            LEFT JOIN t_survey_vote_customer svc ON svc.survey_vote_versions_code = pph.paper_versions_code
+                                                AND svc.entrance_code = pph.relation_code
+                                                AND svc.customer_code = #{params.customerCode}
+                                                AND svc.is_submit = 'yes_no_yes'
+                                                AND svc.deleted = 0
+        WHERE pph.deleted = 0
+          AND pph.relation_code IN
+        <foreach collection="params.lessonCode" item="item" index="index" separator="," open="(" close=")">
+            #{item}
+        </foreach>
+        <if test="params.isHomePage != 'yes_no_no'">
+            AND pc.id IS NULL
+            AND svc.id IS NULL
+        </if>
+        GROUP BY pph.relation_code
+        ORDER BY MAX(pph.create_time) DESC
+
+    </select>
+    <select id="pushLaterTestV2" resultType="com.yoao.plugin.hl.dto.title.dto.PushLaterTestDTO">
+        SELECT
+            pv.paper_name as paperName,
+            pv.code as versionsCode,
+            pv.is_answer_show_score as isAnswerShowScore,
+            '1' as paperOrVoteType,
+            pc.submit_time as submitTime,
+            pc.code as paperCustomerCode,
+            case WHEN pv.choose_title_type = '117811528269778888327675' THEN pv.choose_title_num ELSE pd.titleNum end as titleNum
+        from t_paper_versions pv
+            left join (
+                      SELECT * FROM (
+        select code,submit_time,paper_code,
+               ROW_NUMBER() OVER (PARTITION BY paper_code ORDER BY submit_time DESC) AS rn
+               from t_paper_customer where deleted = 0
+                                       and customer_code = #{params.customerCode}
+                                       and entrance_code = #{params.offlineLessonCode}
+                                     ) tmp WHERE rn = 1
+                                            )pc on pc.paper_code = pv.paper_code
+            LEFT JOIN (SELECT paper_versions_code,COUNT(1)as titleNum from t_paper_dtl WHERE deleted = 0 GROUP BY paper_versions_code)pd on pd.paper_versions_code = pv.code
+        WHERE pv.deleted = 0
+        <if test="params.pushVersionsCodes != null and params.pushVersionsCodes != ''">
+            AND pv.code IN
+            <foreach collection="params.pushVersionsCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        union all
+
+        SELECT
+            vv.vote_name as paperName,
+            vv.code as versionsCode,
+            '' as isAnswerShowScore,
+            '2' as paperOrVoteType,
+            pc.submit_time as submitTime,
+            pc.code as paperCustomerCode,
+            pd.titleNum as titleNum
+        from t_vote_versions vv
+            left join (
+                 SELECT * FROM (
+                select code,submit_time,paper_code,
+                       ROW_NUMBER() OVER (PARTITION BY paper_code ORDER BY submit_time DESC) AS rn
+                from t_paper_customer where deleted = 0
+                                        and customer_code = #{params.customerCode}
+                                        and entrance_code = #{params.offlineLessonCode}
+                                      ) tmp WHERE rn = 1
+                                            )pc on pc.paper_code = vv.vote_code
+            LEFT JOIN (SELECT paper_versions_code,COUNT(1)as titleNum from t_paper_dtl WHERE deleted = 0 GROUP BY paper_versions_code)pd on pd.paper_versions_code = vv.code
+        WHERE vv.deleted = 0
+        <if test="params.pushVersionsCodes != null and params.pushVersionsCodes != ''">
+            AND vv.code IN
+            <foreach collection="params.pushVersionsCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+
+        UNION ALL
+
+        SELECT
+            svv.vote_name as paperName,
+            svv.code as versionsCode,
+            '' as isAnswerShowScore,
+            '3' as paperOrVoteType,
+            svc.submit_time as submitTime,
+            svc.code as paperCustomerCode,
+        COALESCE(svm.num1, 0) + COALESCE(svd.num2, 0) AS titleNum
+        from t_survey_vote_versions svv
+        LEFT JOIN (
+                 SELECT * FROM (
+        SELECT
+        code,submit_time,survey_vote_code,
+        ROW_NUMBER() OVER (PARTITION BY survey_vote_code ORDER BY submit_time DESC) AS rn
+        FROM t_survey_vote_customer
+        WHERE deleted = 0
+        AND is_submit = 'yes_no_yes'
+        AND entrance_code = #{params.offlineLessonCode}
+        AND customer_code = #{params.customerCode}
+        ) tmp WHERE rn = 1
+        ) svc ON svc.survey_vote_code = svv.survey_vote_code
+            LEFT JOIN (
+        SELECT
+            survey_vote_versions_code,COUNT(1) AS num1
+        FROM t_survey_vote_matrix
+        WHERE deleted = 0
+        GROUP BY survey_vote_versions_code
+        ) svm ON svm.survey_vote_versions_code = svv.code
+            LEFT JOIN (
+        SELECT
+            survey_vote_versions_code,COUNT(1) AS num2
+        FROM t_survey_vote_dtl
+        WHERE deleted = 0
+        AND belong_matrix_code IS NULL
+        GROUP BY survey_vote_versions_code
+        ) svd ON svd.survey_vote_versions_code = svv.code
+
+        WHERE svv.deleted = 0
+        <if test="params.pushVersionsCodes != null and params.pushVersionsCodes != ''">
+            AND svv.code IN
+            <foreach collection="params.pushVersionsCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+    </select>
+    <select id="getPaperCustomerCode" resultType="java.lang.String">
+        select paper_code as code
+            from t_paper_versions
+                 where code = #{versionsCode}
+        and deleted = 0
+        union all
+        select vote_code as code
+            from t_vote_versions
+                 where code = #{versionsCode}
+        and deleted = 0
+        union all
+        select survey_vote_code as code
+            from t_survey_vote_versions
+                  where code = #{versionsCode}
+                  and deleted = 0
+    </select>
+    <select id="uaPaperList" resultType="com.yoao.plugin.hl.dto.title.dto.UaPaperOrVoteListDTO">
+        SELECT
+        '1' AS type,
+        p.code AS code,
+        p.paper_versions_code AS versionsCode,
+        p.paper_name AS name,
+        COALESCE(pd.titleNum, 0) AS titleNum,
+        CASE WHEN pv.choose_title_type = '117811528269778888327675' THEN '--' ELSE CAST(p.score AS VARCHAR) END AS score,
+        p.status AS status,
+        p.update_time AS gmtModified,
+        p.belong_group AS belongGroup,
+        p.test_type AS testType
+        FROM t_paper p
+        INNER JOIN t_paper_versions pv ON pv.code = p.paper_versions_code
+        LEFT JOIN (
+        SELECT paper_versions_code, COUNT(1) AS titleNum
+        FROM t_paper_dtl
+        GROUP BY paper_versions_code
+        ) pd ON pd.paper_versions_code = p.paper_versions_code
+        WHERE p.deleted = 0
+        AND p.status = '117030551285248888815624'
+        AND p.mini_category = #{params.miniCategory}
+        <if test="params.paperOrSurveyVoteName != null and params.paperOrSurveyVoteName != ''">
+            AND p.paper_name LIKE CONCAT('%', #{params.paperOrSurveyVoteName}, '%')
+        </if>
+        <if test="params.belongGroup != null and params.belongGroup != ''">
+            AND p.belong_group = #{params.belongGroup}
+        </if>
+        ORDER BY p.update_time DESC
+    </select>
+    <select id="uaEvaluationTopList" resultType="com.yoao.plugin.hl.dto.title.dto.UaEvaluationTopDTO">
+        SELECT sd.code       AS code,
+        sd.parent_code AS parentCode,
+        sd.name       AS name,
+        sd.value      AS value,
+        sd.sort_order AS sortOrder,
+        sd.remark     AS remark
+        FROM sys_dict sd
+        WHERE sd.deleted = 0
+        AND sd.status = 1
+        AND sd.parent_code = #{parentCode}
+        AND EXISTS (
+        SELECT 1
+        FROM t_paper p
+        WHERE p.deleted = 0
+        AND p.status = '117030551285248888815624'
+        AND p.belong_group = sd.code
+        )
+        ORDER BY sd.sort_order ASC
+    </select>
+</mapper>

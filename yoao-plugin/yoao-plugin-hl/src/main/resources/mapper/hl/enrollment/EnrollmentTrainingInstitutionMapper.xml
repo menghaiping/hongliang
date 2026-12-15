@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentTrainingInstitutionMapper">
+
+    <!-- 分页查询培训机构列表 -->
+    <select id="getTrainingInstitutionPage" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentTrainingInstitutionEntity">
+        SELECT
+            id,
+            institution_name AS institutionName,
+            contact_phone AS contactPhone,
+            opening_region AS openingRegion,
+            offered_courses AS offeredCourses,
+            detailed_address AS detailedAddress,
+            institution_intro AS institutionIntro,
+            official_website AS officialWebsite,
+            remark,
+            substring(remark from 'logo=(\S+)') AS logoUrl
+        FROM enrollment_training_institution
+        WHERE deleted = 0
+        <if test="params.institutionName != null and params.institutionName != ''">
+            AND institution_name LIKE CONCAT('%', #{params.institutionName}, '%')
+        </if>
+        <if test="params.openingRegion != null and params.openingRegion != ''">
+            AND opening_region LIKE CONCAT('%', #{params.openingRegion}, '%')
+        </if>
+        <if test="params.offeredCourses != null and params.offeredCourses != ''">
+            AND offered_courses LIKE CONCAT('%', #{params.offeredCourses}, '%')
+        </if>
+        <if test="params.contactPhone != null and params.contactPhone != ''">
+            AND contact_phone LIKE CONCAT('%', #{params.contactPhone}, '%')
+        </if>
+        ORDER BY id DESC
+    </select>
+
+    <!-- 查询培训机构详情 -->
+    <select id="getInstitutionDetail" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentTrainingInstitutionEntity">
+        SELECT
+            id,
+            institution_name AS institutionName,
+            contact_phone AS contactPhone,
+            opening_region AS openingRegion,
+            offered_courses AS offeredCourses,
+            detailed_address AS detailedAddress,
+            institution_intro AS institutionIntro,
+            official_website AS officialWebsite,
+            remark,
+            substring(remark from 'logo=(\S+)') AS logoUrl
+        FROM enrollment_training_institution
+        WHERE deleted = 0
+        AND id = #{id}
+    </select>
+
+    <!-- 查询开课地区列表（用于下拉框）：opening_region 存的是「郑州、开封、安阳」这种整串，
+         直接 DISTINCT 得到的是整串而不是城市，下拉框没法用，所以先按顿号摊平再取单城市 -->
+    <select id="getOpeningRegionList" resultType="java.lang.String">
+        SELECT DISTINCT btrim(r.city) AS city_name
+        FROM enrollment_training_institution t
+        CROSS JOIN LATERAL unnest(string_to_array(t.opening_region, '、')) AS r(city)
+        WHERE t.deleted = 0
+          AND btrim(r.city) != ''
+        <if test="openingRegion != null and openingRegion != ''">
+            AND btrim(r.city) LIKE CONCAT('%', #{openingRegion}, '%')
+        </if>
+        ORDER BY city_name ASC
+    </select>
+
+    <!-- 查询机构名称列表（用于自动补全） -->
+    <select id="getInstitutionNameList" resultType="java.lang.String">
+        SELECT DISTINCT institution_name
+        FROM enrollment_training_institution
+        WHERE deleted = 0
+        <if test="institutionName != null and institutionName != ''">
+            AND institution_name LIKE CONCAT('%', #{institutionName}, '%')
+        </if>
+        ORDER BY institution_name ASC
+        LIMIT 20
+    </select>
+
+    <!-- ==================== 门户「培训机构」列表页 / 详情页 ==================== -->
+
+    <!-- 机构表把「工商主体」「站内排序」「入驻年数」「logo」塞在 remark 里，形如：
+         工商主体：xxx | 站内排序：1 | 入驻：3年 | logo=https://...
+         这里用正则抽成独立列，抽不出的为 NULL；实测 82 行四项均可抽出 -->
+    <select id="getBrandPage" resultType="com.yoao.plugin.hl.vo.enrollment.TrainingBrandRow">
+        SELECT
+            t.id,
+            t.institution_name AS institutionName,
+            t.contact_phone AS contactPhone,
+            t.opening_region AS openingRegion,
+            t.offered_courses AS offeredCourses,
+            t.detailed_address AS detailedAddress,
+            t.institution_intro AS institutionIntro,
+            t.official_website AS officialWebsite,
+            btrim(substring(t.remark from '工商主体[：:]\s*([^|]+)')) AS businessEntity,
+            substring(t.remark from 'logo=(\S+)') AS logoUrl,
+            NULLIF(substring(t.remark from '站内排序[：:]\s*([0-9]+)'), '')::int AS stationOrder,
+            NULLIF(substring(t.remark from '入驻[：:]\s*([0-9]+)'), '')::int AS yearsOnboard
+        FROM enrollment_training_institution t
+        WHERE t.deleted = 0
+        <if test="params.keyword != null and params.keyword != ''">
+            AND (t.institution_name LIKE CONCAT('%', #{params.keyword}, '%')
+                 OR t.remark LIKE CONCAT('%工商主体：%', #{params.keyword}, '%'))
+        </if>
+        <if test="params.region != null and params.region != ''">
+            AND EXISTS (
+                SELECT 1
+                FROM unnest(string_to_array(t.opening_region, '、')) AS r(city)
+                WHERE btrim(r.city) = #{params.region}::text
+            )
+        </if>
+        <if test="params.course != null and params.course != ''">
+            AND t.offered_courses LIKE CONCAT('%', #{params.course}, '%')
+        </if>
+        <choose>
+            <when test="params.sortBy != null and params.sortBy == 'name'">
+                ORDER BY t.institution_name ASC, t.id ASC
+            </when>
+            <when test="params.sortBy != null and params.sortBy == 'years'">
+                ORDER BY yearsOnboard DESC NULLS LAST, t.id ASC
+            </when>
+            <otherwise>
+                ORDER BY stationOrder ASC NULLS LAST, t.id ASC
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 详情页：与列表页同口径取数，校区与科目标签由 Service 解析 -->
+    <select id="getBrandDetailRow" resultType="com.yoao.plugin.hl.vo.enrollment.TrainingBrandRow">
+        SELECT
+            t.id,
+            t.institution_name AS institutionName,
+            t.contact_phone AS contactPhone,
+            t.opening_region AS openingRegion,
+            t.offered_courses AS offeredCourses,
+            t.detailed_address AS detailedAddress,
+            t.institution_intro AS institutionIntro,
+            t.official_website AS officialWebsite,
+            btrim(substring(t.remark from '工商主体[：:]\s*([^|]+)')) AS businessEntity,
+            substring(t.remark from 'logo=(\S+)') AS logoUrl,
+            NULLIF(substring(t.remark from '站内排序[：:]\s*([0-9]+)'), '')::int AS stationOrder,
+            NULLIF(substring(t.remark from '入驻[：:]\s*([0-9]+)'), '')::int AS yearsOnboard
+        FROM enrollment_training_institution t
+        WHERE t.deleted = 0
+          AND t.id = #{id}
+    </select>
+
+    <!-- 开设科目下拉框的原料：offered_courses 是顿号串，且「教育学、心理学」这类复合科目名
+         内部也带顿号，在 SQL 里切不准，所以整串取回交给 Service 按已知复合词保护后再切 -->
+    <select id="getRawCourseStrList" resultType="java.lang.String">
+        SELECT offered_courses
+        FROM enrollment_training_institution
+        WHERE deleted = 0
+          AND offered_courses IS NOT NULL
+          AND offered_courses != ''
+    </select>
+
+    <!-- 查询培训机构统计信息 -->
+    <select id="getInstitutionStatistics" resultType="java.util.Map">
+        SELECT
+            COUNT(*) AS totalRecords,
+            COUNT(DISTINCT opening_region) AS regionCount,
+            COUNT(DISTINCT institution_name) AS institutionCount
+        FROM enrollment_training_institution
+        WHERE deleted = 0
+        <if test="params.openingRegion != null and params.openingRegion != ''">
+            AND opening_region LIKE CONCAT('%', #{params.openingRegion}, '%')
+        </if>
+    </select>
+
+    <!--
+        导入批量写入：按机构名称 upsert。
+        刻意不写入也不更新 remark：后台配的 logo 存在 remark 的 logo= 键里，
+        整列覆盖会把它洗掉
+    -->
+    <insert id="upsertImportBatch">
+        INSERT INTO enrollment_training_institution
+            (institution_name, contact_phone, opening_region, offered_courses,
+             detailed_address, institution_intro, official_website,
+             create_time, update_time, create_by, update_by, deleted)
+        VALUES
+        <foreach collection="list" item="it" separator=",">
+            (#{it.institutionName}, #{it.contactPhone}, #{it.openingRegion}, #{it.offeredCourses},
+             #{it.detailedAddress}, #{it.institutionIntro}, #{it.officialWebsite},
+             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, #{operator}, #{operator}, 0)
+        </foreach>
+        ON CONFLICT (institution_name) WHERE deleted = 0
+        DO UPDATE SET
+            contact_phone    = EXCLUDED.contact_phone,
+            opening_region   = EXCLUDED.opening_region,
+            offered_courses  = EXCLUDED.offered_courses,
+            detailed_address = EXCLUDED.detailed_address,
+            institution_intro = EXCLUDED.institution_intro,
+            official_website = EXCLUDED.official_website,
+            update_by        = EXCLUDED.update_by,
+            update_time      = CURRENT_TIMESTAMP
+    </insert>
+
+    <!-- 已存在的机构名称，用来区分本次是新增还是更新 -->
+    <select id="selectImportKeys" resultType="java.lang.String">
+        SELECT institution_name
+        FROM enrollment_training_institution
+        WHERE deleted = 0
+    </select>
+
+    <!-- 模板底稿：该表不分年度，全量回填即可 -->
+    <select id="selectTemplateRows"
+            resultType="com.yoao.plugin.hl.dto.enrollment.EnrollmentTrainingInstitutionImportRow">
+        SELECT
+            institution_name  AS institutionName,
+            contact_phone     AS contactPhone,
+            opening_region    AS openingRegion,
+            offered_courses   AS offeredCourses,
+            detailed_address  AS detailedAddress,
+            institution_intro AS institutionIntro,
+            official_website  AS officialWebsite
+        FROM enrollment_training_institution
+        WHERE deleted = 0
+        ORDER BY institution_name
+    </select>
+
+</mapper>

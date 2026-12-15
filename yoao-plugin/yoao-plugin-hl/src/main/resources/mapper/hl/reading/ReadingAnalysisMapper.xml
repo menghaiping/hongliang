@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.reading.ReadingAnalysisMapper">
+
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.reading.ReadingAnalysis">
+        <result column="code" property="code" />
+        <result column="reading_code" property="readingCode" />
+        <result column="request_param" property="requestParam" />
+        <result column="analysis_param" property="analysisParam" />
+        <result column="text_content" property="textContent" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        code, reading_code, request_param, analysis_param, text_content
+    </sql>
+</mapper>

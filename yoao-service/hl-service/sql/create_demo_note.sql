@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS demo_note (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    content varchar(200) NOT NULL
+);

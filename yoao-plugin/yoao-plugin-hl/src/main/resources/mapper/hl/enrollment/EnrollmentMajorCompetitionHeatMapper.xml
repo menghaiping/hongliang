@@ -1,0 +1,263 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentMajorCompetitionHeatMapper">
+
+    <!-- 分页查询专业竞争热度列表 -->
+    <select id="getMajorCompetitionHeatPage" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentMajorCompetitionHeatEntity">
+        SELECT
+            id,
+            junior_code AS juniorCode,
+            junior_name AS juniorName,
+            major_code AS majorCode,
+            major_name AS majorName,
+            year,
+            attention_count AS attentionCount,
+            heat_level AS heatLevel,
+            heat_description AS heatDescription,
+            plan_count AS planCount,
+            applicant_count AS applicantCount,
+            admission_ratio AS admissionRatio,
+            remark
+        FROM enrollment_major_competition_heat
+        WHERE deleted = 0
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND major_name LIKE CONCAT('%', #{params.majorName}, '%')
+        </if>
+        <if test="params.juniorName != null and params.juniorName != ''">
+            AND junior_name LIKE CONCAT('%', #{params.juniorName}, '%')
+        </if>
+        <if test="params.heatLevel != null">
+            AND heat_level = #{params.heatLevel}
+        </if>
+        <choose>
+            <when test="params.sortBy != null and params.sortBy == 'attentionCount'">
+                ORDER BY attention_count DESC
+            </when>
+            <when test="params.sortBy != null and params.sortBy == 'admissionRatio'">
+                ORDER BY admission_ratio DESC
+            </when>
+            <otherwise>
+                ORDER BY heat_level DESC, attention_count DESC
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 查询专业的竞争热度详情 -->
+    <select id="getCompetitionHeatDetail" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentMajorCompetitionHeatEntity">
+        SELECT
+            id,
+            junior_code AS juniorCode,
+            junior_name AS juniorName,
+            major_code AS majorCode,
+            major_name AS majorName,
+            year,
+            attention_count AS attentionCount,
+            heat_level AS heatLevel,
+            heat_description AS heatDescription,
+            plan_count AS planCount,
+            applicant_count AS applicantCount,
+            admission_ratio AS admissionRatio,
+            remark
+        FROM enrollment_major_competition_heat
+        WHERE deleted = 0
+        AND major_code = #{majorCode}
+        AND year = #{year}
+    </select>
+
+    <!-- 查询竞争热度等级分布统计 -->
+    <select id="getHeatLevelDistribution" resultType="java.util.Map">
+        SELECT
+            heat_level AS heatLevel,
+            heat_description AS heatDescription,
+            COUNT(*) AS count
+        FROM enrollment_major_competition_heat
+        WHERE deleted = 0
+        <if test="year != null">
+            AND year = #{year}
+        </if>
+        GROUP BY heat_level, heat_description
+        ORDER BY heat_level DESC
+    </select>
+
+    <!-- 查询专业名称列表（用于自动补全） -->
+    <select id="getMajorNameList" resultType="java.lang.String">
+        SELECT DISTINCT major_name
+        FROM enrollment_major_competition_heat
+        WHERE deleted = 0
+        <if test="majorName != null and majorName != ''">
+            AND major_name LIKE CONCAT('%', #{majorName}, '%')
+        </if>
+        ORDER BY major_name ASC
+        LIMIT 20
+    </select>
+
+    <!-- 查询Top N热门专业 -->
+    <select id="getTopHotMajors" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentMajorCompetitionHeatEntity">
+        SELECT
+            id,
+            junior_code AS juniorCode,
+            junior_name AS juniorName,
+            major_code AS majorCode,
+            major_name AS majorName,
+            year,
+            attention_count AS attentionCount,
+            heat_level AS heatLevel,
+            heat_description AS heatDescription,
+            plan_count AS planCount,
+            applicant_count AS applicantCount,
+            admission_ratio AS admissionRatio,
+            remark
+        FROM enrollment_major_competition_heat
+        WHERE deleted = 0
+        AND year = #{year}
+        ORDER BY attention_count DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 查询专业竞争热度统计 -->
+    <select id="getCompetitionHeatStatistics" resultType="java.util.Map">
+        SELECT
+            COUNT(*) AS totalRecords,
+            COUNT(DISTINCT major_name) AS majorCount,
+            COUNT(DISTINCT junior_name) AS juniorCount,
+            AVG(attention_count) AS avgAttention,
+            AVG(admission_ratio) AS avgAdmissionRatio,
+            SUM(CASE WHEN heat_level = 4 THEN 1 ELSE 0 END) AS extremeHotCount,
+            SUM(CASE WHEN heat_level = 3 THEN 1 ELSE 0 END) AS hotCount,
+            SUM(CASE WHEN heat_level = 2 THEN 1 ELSE 0 END) AS mediumCount,
+            SUM(CASE WHEN heat_level = 1 THEN 1 ELSE 0 END) AS lowCount
+        FROM enrollment_major_competition_heat
+        WHERE deleted = 0
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+    </select>
+
+    <!-- 专科「对照表」查询人次 +1：major_code 为空的行是专科级热度行（对标参考站「该专业的对照表已经被 N 人次查询过」）。
+         热度表无 (year, junior_code) 唯一约束（Hologres 只给主键建唯一索引），并发首查理论上可能插出两行，
+         当前访问量级下接受这个毛刺，后台页可人工合并；故用先 UPDATE、影响 0 行再 INSERT 的两步写法。 -->
+    <update id="increaseJuniorAttention">
+        UPDATE enrollment_major_competition_heat
+           SET attention_count = COALESCE(attention_count, 0) + 1,
+               update_time = CURRENT_TIMESTAMP
+         WHERE deleted = 0
+           AND year = #{year}
+           AND junior_code = #{juniorCode}
+           AND (major_code IS NULL OR major_code = '')
+    </update>
+
+    <!-- 首次被查询时初始化专科级热度行 -->
+    <insert id="insertJuniorAttentionRow">
+        INSERT INTO enrollment_major_competition_heat
+            (junior_code, junior_name, year, attention_count, remark, create_time, update_time, deleted)
+        VALUES
+            (#{juniorCode}, #{juniorName}, #{year}, 1, '查询计数自动汇总', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+    </insert>
+
+    <!--
+      本科专业级计数行已迁到日明细表 enrollment_major_attention_daily：
+      那张表既能按日切时间窗，也能按 data_year 聚合出年度累计，没必要在本表再存一份。
+      本表保留：专科级行（junior_code 非空 + major_code 空）与对照级行（双码非空）。
+    -->
+
+    <!--
+      ==================== 门户「专业竞争热度查询」页（专科专业维度） ====================
+      页面结构：输入一个专科专业名 + 选最近 1 周 / 1 月 / 3 月，下方两张图：
+        图1 「XXX对照专业关注热度」：对照的本科专业 + 时间窗内关注次数 + 采集起止 + 样本容量
+        图2 「XXX对照专业招生计划」：同一批本科专业的计划数，分公办 / 民办
+      对照专业清单取 enrollment_junior_major_mapping（专科→本科），不是热度表：
+      热度表只有「被关注过」的专业，用它做清单会漏掉计划数非 0 但没人搜的专业，
+      而页面图例明显有 0 值长条。
+    -->
+
+    <!-- 专科专业名自动补全：本页输入的是专科专业，现有 getMajorNameList 给的是本科专业名，不能混用 -->
+    <select id="getJuniorNameList" resultType="java.lang.String">
+        SELECT DISTINCT junior_name
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+          AND junior_name IS NOT NULL
+          AND junior_name &lt;&gt; ''
+        <if test="juniorName != null and juniorName != ''">
+            AND junior_name LIKE CONCAT('%', #{juniorName}, '%')
+        </if>
+        ORDER BY junior_name ASC
+        LIMIT 20
+    </select>
+
+    <!-- 对照表最新年度：页面底部说明写的就是「本查询专业对照数据源于 XXXX 年对照表」 -->
+    <select id="getLatestMappingYear" resultType="java.lang.Integer">
+        SELECT MAX(year)
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+    </select>
+
+    <!-- 图1：对照专业 + 时间窗内关注热度。LEFT JOIN 保证没有采样数据的专业也出现在清单里（值为 0） -->
+    <select id="getJuniorMajorHeat" resultType="com.yoao.plugin.hl.vo.enrollment.JuniorMajorHeatRow">
+        WITH jm AS (
+            SELECT DISTINCT major_code, major_name
+            FROM enrollment_junior_major_mapping
+            WHERE deleted = 0
+              AND junior_name = #{juniorName}
+            <if test="mappingYear != null">
+                AND year = #{mappingYear}
+            </if>
+        )
+        SELECT MIN(jm.major_code) AS majorCode,
+               jm.major_name AS majorName,
+               COALESCE(SUM(a.attention_count), 0)::int AS attentionCount
+        FROM jm
+        LEFT JOIN enrollment_major_attention_daily a
+               ON a.deleted = 0
+              AND a.major_name = jm.major_name
+              AND a.stat_date BETWEEN #{startDate} AND #{endDate}
+        GROUP BY jm.major_name
+        ORDER BY attentionCount DESC, jm.major_name ASC
+    </select>
+
+    <!-- 图1 页头：采集起止时间与样本容量。汇总行（major_name 为空）才记 sample_total，专业行该列为 0 -->
+    <select id="getAttentionCollect" resultType="java.util.Map">
+        SELECT MIN(stat_date)::text AS "startDate",
+               MAX(stat_date)::text AS "endDate",
+               COALESCE(SUM(sample_total) FILTER (WHERE major_name IS NULL OR major_name = ''), 0)::int AS "sampleCount"
+        FROM enrollment_major_attention_daily
+        WHERE deleted = 0
+          AND stat_date BETWEEN #{startDate} AND #{endDate}
+    </select>
+
+    <!-- 计划表最新年度（当前 2026）；页面「计划年度」直接回显它 -->
+    <select id="getLatestPlanYear" resultType="java.lang.Integer">
+        SELECT MAX(data_year)
+        FROM enrollment_major_plan
+        WHERE deleted = 0
+    </select>
+
+    <!-- 图2：对照专业 + 指定年度招生计划，公办 / 民办分开聚合。
+         不区分 plan_type（normal / veteran / poverty 全算），与计划页「合计」口径一致。 -->
+    <select id="getJuniorMajorPlan" resultType="com.yoao.plugin.hl.vo.enrollment.JuniorMajorPlanRow">
+        WITH jm AS (
+            SELECT DISTINCT major_code, major_name
+            FROM enrollment_junior_major_mapping
+            WHERE deleted = 0
+              AND junior_name = #{juniorName}
+            <if test="mappingYear != null">
+                AND year = #{mappingYear}
+            </if>
+        )
+        SELECT MIN(jm.major_code) AS majorCode,
+               jm.major_name AS majorName,
+               COALESCE(SUM(p.plan_count) FILTER (WHERE p.school_type = '公办'), 0)::int AS publicPlan,
+               COALESCE(SUM(p.plan_count) FILTER (WHERE p.school_type = '民办'), 0)::int AS privatePlan,
+               COALESCE(SUM(p.plan_count), 0)::int AS totalPlan
+        FROM jm
+        LEFT JOIN enrollment_major_plan p
+               ON p.deleted = 0
+              AND p.data_year = #{planYear}
+              AND p.major_name = jm.major_name
+        GROUP BY jm.major_name
+        ORDER BY totalPlan DESC, jm.major_name ASC
+    </select>
+
+</mapper>

@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.customer.CustomerExtendMapper">
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.customer.CustomerExtend">
+        <result column="code" property="code"/>
+        <result column="latest_choice_campus" property="latestChoiceCampus"/>
+        <result column="customer_code" property="customerCode"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        code,  latest_choice_campus, customer_code
+    </sql>
+
+    <resultMap id="CustomerDetailResultMap" type="com.yoao.plugin.hl.vo.customer.CustomerDetailView">
+        <id column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="name" property="name"/>
+        <result column="phone" property="phone"/>
+        <result column="gender" property="gender"/>
+        <result column="birthday" property="birthday"/>
+        <result column="head_img" property="headImg"/>
+        <result column="contact_name" property="contactName"/>
+        <result column="contact_mobile" property="contactMobile"/>
+        <result column="source_type" property="sourceType"/>
+        <result column="create_time" property="createTime"/>
+        <result column="country" property="country"/>
+        <result column="province" property="province"/>
+        <result column="city" property="city"/>
+        <result column="district" property="district"/>
+        <result column="detail_address" property="detailAddress"/>
+        <result column="referee_customer_code" property="refereeCustomerCode"/>
+        <result column="referee_name" property="refereeName"/>
+        <result column="referee_phone" property="refereePhone"/>
+        <result column="wechat_nickname" property="wechatNickname"/>
+        <collection property="customerBelongViewList" resultMap="CustomerBelongDetailResultMap"/>
+    </resultMap>
+
+    <resultMap id="CustomerBelongDetailResultMap" type="com.yoao.plugin.hl.vo.customer.CustomerBelongView">
+        <result column="belongCode" property="code"/>
+        <result column="belong_employee_code" property="belongEmployeeCode"/>
+        <result column="belong_employee_name" property="belongEmployeeName"/>
+        <result column="belong_employee_type" property="belongEmployeeType"/>
+        <result column="belong_employee_phone" property="belongEmployeePhone"/>
+        <result column="org_code" property="orgCode"/>
+        <result column="org_name" property="orgName"/>
+    </resultMap>
+
+    <select id="getDetailById" resultMap="CustomerDetailResultMap">
+        select cc.id,
+               cc.code,
+               cc.name,
+               cc.phone,
+               cc.gender,
+               cc.birthday,
+               coalesce(cc.head_img, ccs.avatar_url) as head_img,
+               cc.contact_name,
+               cc.contact_mobile,
+               cc.source_type,
+               cc.create_time,
+               cci.country,
+               cci.province,
+               cci.city,
+               cci.district,
+               cci.detail_address,
+               ref.name                              as referee_name,
+               cc.referee_customer_code,
+               ref.phone                             as referee_phone,
+               ccs.nickname                          as wechat_nickname
+        from crm_customer cc
+                 left join crm_customer_info cci on cci.customer_code = cc.code and cci.deleted = 0
+                 left join crm_customer ref on ref.code = cc.referee_customer_code and ref.deleted = 0
+                 left join crm_customer_subscription ccs on ccs.customer_code = cc.code and ccs.deleted = 0
+        where cc.id = #{id}
+          and cc.deleted = 0
+    </select>
+
+    <select id="getCustomerInfoByCustomerCode" resultType="com.yoao.plugin.hl.vo.customer.CustomerInfoView">
+        select cc.id,
+               cc.code,
+               cc.name,
+               coalesce(cc.head_img, ccs.avatar_url) as head_img,
+               cc.gender,
+               cc.birthday,
+               cci.country,
+               cci.province,
+               cci.city,
+               cci.district,
+               cci.detail_address,
+               tce.latest_choice_campus,
+               ccs.openid
+        from crm_customer cc
+                 left join crm_customer_info cci on cci.customer_code = cc.code and cci.deleted = 0
+                 left join crm_customer_subscription ccs on ccs.customer_code = cc.code and ccs.deleted = 0
+                 left join t_customer_extend tce on cc.code = tce.customer_code and tce.deleted = 0
+        where cc.deleted = 0
+          and cc.code = #{customerCode}
+        limit 1
+    </select>
+
+    <select id="getCustomerInfoByCodes" resultType="com.yoao.plugin.hl.vo.customer.CustomerInfoView">
+        select cc.id,
+               cc.code,
+               cc.name,
+               cc.phone,
+               cc.head_img
+        from crm_customer cc
+        where cc.deleted = 0
+        <if test="customerCodes != null and customerCodes.size() > 0">
+            and cc.code in
+            <foreach collection="customerCodes" item="item" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+    </select>
+
+    <select id="getCustomerCode" resultType="java.lang.String">
+        select code from crm_customer where  id=#{customerUserId} and deleted = 0
+    </select>
+
+    <select id="selectStudentPage" resultType="com.yoao.plugin.hl.vo.customer.CustomerPageView">
+        SELECT
+        cc.id,
+        cc.code,
+        cc.name,
+        cc.phone,
+        cc.source_type AS sourceType,
+        cc.create_time AS createTime,
+        cc.head_img AS headImg,
+        cc.source_terminal AS sourceTerminal
+        FROM crm_customer cc
+        WHERE cc.deleted = 0
+        <include refid="baseQuerySql"/>
+        <if test="params.orderByColumn != null">
+            order by ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">
+                    asc
+                </when>
+                <otherwise>
+                    desc
+                </otherwise>
+            </choose>
+        </if>
+    </select>
+
+    <sql id="baseQuerySql">
+        <if test="params.name != null and params.name != ''">
+            AND cc.name LIKE CONCAT('%', #{params.name}, '%')
+        </if>
+        <if test="params.phone != null and params.phone != ''">
+            AND cc.phone LIKE CONCAT('%', #{params.phone}, '%')
+        </if>
+        <if test="params.code != null and params.code != ''">
+            AND cc.code LIKE CONCAT('%', #{params.code}, '%')
+        </if>
+        <if test="params.sourceType != null and params.sourceType != ''">
+            AND cc.source_type = #{params.sourceType}
+        </if>
+        <if test="params.createTimeStartTime != null">
+            AND cc.create_time >= #{params.createTimeStartTime}
+        </if>
+        <if test="params.createTimeEndTime != null ">
+            AND cc.create_time &lt;= #{params.createTimeEndTime}
+        </if>
+        <if test="params.pageSource != null and params.pageSource == 1">
+            and (cc.phone is null or cc.phone= '')
+        </if>
+    </sql>
+
+    <select id="selectCustomerList" resultType="com.yoao.plugin.hl.vo.customer.CustomerPageView">
+        SELECT
+        cc.id,
+        cc.code,
+        cc.head_img AS headImg,
+        cc.name,
+        cc.phone,
+        cc.source_type AS sourceType,
+        cc.create_time AS createTime
+        FROM crm_customer cc
+        WHERE cc.deleted = 0
+        <include refid="baseQuerySql"/>
+        GROUP BY cc.id, cc.code, cc.head_img, cc.name, cc.phone, cc.source_type, cc.create_time
+        <if test="params.orderByColumn != null">
+            order by ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">
+                    asc
+                </when>
+                <otherwise>
+                    desc
+                </otherwise>
+            </choose>
+        </if>
+    </select>
+
+</mapper>

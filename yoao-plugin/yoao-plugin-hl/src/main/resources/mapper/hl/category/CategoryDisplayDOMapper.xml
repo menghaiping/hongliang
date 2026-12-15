@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.category.CategoryDisplayMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.category.CategoryDisplayEntity">
+        <result column="id" property="id" />
+        <result column="code" property="code" />
+        <result column="category_display_config_code" property="categoryDisplayConfigCode" />
+        <result column="category_name" property="categoryName" />
+        <result column="tree_encode" property="treeEncode" />
+        <result column="is_leaf" property="isLeaf" />
+        <result column="parent_code" property="parentCode" />
+        <result column="img_icon" property="imgIcon" />
+        <result column="path_name" property="pathName" />
+        <result column="path_id" property="pathId" />
+        <result column="sync_product_status" property="syncProductStatus" />
+        <result column="sync_product_time" property="syncProductTime" />
+        <result column="sync_product_result" property="syncProductResult" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+    </resultMap>
+
+
+
+    <select id="getCategoryAndChildren" resultMap="BaseResultMap">
+        WITH RECURSIVE r AS (
+                SELECT s1.id,
+                       s1.code
+                FROM t_category_display s1
+                WHERE code = #{code}
+                  AND s1.deleted = 0
+                UNION ALL
+                SELECT s2.id,
+                       s2.code
+                FROM t_category_display s2,
+                     r
+                WHERE s2.parent_code = r.code
+                  AND s2.deleted = 0)
+        SELECT *
+        FROM r
+        ORDER BY "id"
+    </select>
+
+    <select id="getCountByParentCode" resultType="java.lang.Integer">
+        SELECT COUNT(1) FROM t_category_display t1 WHERE t1.parent_code = #{parentCode}
+    </select>
+
+
+    <select id="getNameAndConfigNameByCodeList"
+            resultType="com.yoao.plugin.hl.vo.category.GetNameAndConfigNameByCodeListDTO">
+        SELECT
+        tcd.code AS code,
+        tcd.category_name AS name,
+        tcdc.name AS configName
+        FROM t_category_display tcd
+        LEFT JOIN t_category_display_config tcdc ON tcd.category_display_config_code = tcdc.code AND tcdc.deleted = 0
+        WHERE tcd.deleted = 0 AND tcd.code IN
+        <foreach collection="list" item="item" index="index" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <select id="getCategorySimpleByConfigCode" resultMap="BaseResultMap">
+        WITH RECURSIVE r AS (
+                SELECT s1.id,
+                       s1.code,
+                       s1.category_name,
+                       s1.parent_code,
+                       s1.img_icon,
+                       s1.is_leaf,
+                       s1.category_display_config_code
+                FROM t_category_display s1
+                WHERE code IN (
+                        SELECT tcd.code
+                        from t_category_display tcd
+                        where tcd.deleted = 0
+                          AND tcd.category_display_config_code = #{configCode}
+                          AND tcd.is_leaf = '1'
+                          AND EXISTS(
+                                SELECT 1
+                                FROM t_category_display_product tcdp
+                                WHERE tcdp.deleted = 0
+                                  AND tcdp.category_display_code = tcd.code
+                                )
+                        )
+                  AND s1.deleted = 0
+                UNION ALL
+                SELECT s2.id,
+                       s2.code,
+                       s2.category_name,
+                       s2.parent_code,
+                       s2.img_icon,
+                       s2.is_leaf,
+                       s2.category_display_config_code
+                FROM t_category_display s2,
+                     r
+                WHERE s2.code = r.parent_code
+                  AND s2.deleted = 0)
+        SELECT distinct *
+        FROM r
+        ORDER BY "id"
+    </select>
+</mapper>

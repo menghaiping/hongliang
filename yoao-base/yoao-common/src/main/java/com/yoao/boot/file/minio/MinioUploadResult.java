@@ -1,0 +1,19 @@
+package com.yoao.boot.file.minio;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class MinioUploadResult {
+
+    private String bucket;
+
+    private String key;
+
+    private String etag;
+
+    private String url;
+}

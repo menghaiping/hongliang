@@ -1,0 +1,356 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.order.OrderMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.order.OrderEntity">
+        <result column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="order_trade_code" property="orderTradeCode"/>
+        <result column="trade_type" property="tradeType"/>
+        <result column="buyer_customer_user_id" property="buyerCustomerUserId"/>
+        <result column="buyer_customer_code" property="buyerCustomerCode"/>
+        <result column="due_total_amount" property="dueTotalAmount"/>
+        <result column="real_total_amount" property="realTotalAmount"/>
+        <result column="discounts_total_amount" property="discountsTotalAmount"/>
+        <result column="unpaid_total_amount" property="unpaidTotalAmount"/>
+        <result column="paid_total_amount" property="paidTotalAmount"/>
+        <result column="trade_date" property="tradeDate"/>
+        <result column="order_status" property="orderStatus"/>
+        <result column="pay_end_time" property="payEndTime"/>
+        <result column="buyer_remarks" property="buyerRemarks"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="cancel_reason" property="cancelReason"/>
+        <result column="cancel_remarks" property="cancelRemarks"/>
+    </resultMap>
+
+
+    <resultMap id="GetVirtualPayOrderPushDTO_MAP" type="com.yoao.plugin.hl.vo.payment.GetVirtualPayOrderPushDTO">
+        <result column="code" property="code"/>
+        <result column="trade_type" property="tradeType"/>
+        <result column="choose_delivery_type" property="chooseDeliveryType"/>
+        <result column="out_trade_no" property="outTradeNo"/>
+        <result column="app_id" property="appId"/>
+        <result column="payment_mch_no" property="openid"/>
+        <result column="orderTradeDtlCode" property="orderTradeDtlCode"/>
+        <result column="order_status" property="orderStatus"/>
+    </resultMap>
+
+    <!-- 查询虚拟支付(米大师xpay)订单中,微信发货状态为未推送(1596682955895667784141)的订单 -->
+    <select id="getAllVirtualPayOrderPushInfo" resultMap="GetVirtualPayOrderPushDTO_MAP">
+        SELECT
+        t1.code,
+        t1.trade_type,
+        t2.out_trade_no,
+        t2.code as "orderTradeDtlCode",
+        t6.app_id,
+        t2.payment_mch_no,
+        t1.order_status
+        from t_order t1
+        JOIN t_order_dtl tot on t1.code=tot.order_code and tot.deleted=0
+        join t_order_trade_dtl t2 on t1.order_trade_code=t2.order_trade_code and t2.deleted=0
+        join t_payment_log t5 on t2.code=t5.trade_no and t5.trade_type=1 and t5.deleted=0
+        join t_payment_config t6 on t5.payment_config_code=t6.code and t6.deleted=0
+        WHERE t1.deleted=0
+        and t2.pay_status='1202012151425548888041646'
+        and t2.payment_mode_type='117882282451418888210987'
+        and t1.order_status in ('1202011271001558888361351','116345258629988888989281','1202011271719228888313417')
+        and (t1.wechat_push_status is null or t1.wechat_push_status='1596682955895667784141')
+        and t1.trade_type!='116295381287338888866778'
+        <if test="orderCodeList!=null and orderCodeList.size>0">
+            and t1.code in
+            <foreach collection="orderCodeList" separator="," close=")" open="(" item="item">
+                #{item}
+            </foreach>
+        </if>
+        order by t1.create_time
+    </select>
+    <select id="getOnlineOrderPage" resultMap="getOnlineOrderPageMap">
+        <include refid="getOnlineOrderSql"/>
+    </select>
+    <select id="getOnlineOrderChannelPage" resultMap="getOnlineOrderPageMap">
+        <include refid="getOnlineOrderSql"/>
+    </select>
+    <resultMap id="getOnlineOrderPageMap" type="com.yoao.plugin.hl.vo.order.GetOnlineOrderPageDTO">
+        <id column="id" property="id"/>
+        <result column="orderCode" property="orderCode"/>
+        <!--        <result column="name" property="name"/>-->
+        <result column="buyer_customer_user_id" property="customerUserId"/>
+        <result column="buyer_customer_code" property="customerCode"/>
+        <!--        <result column="mobile" property="mobile"/>-->
+        <result column="trade_date" property="tradeDate"/>
+        <result column="real_total_amount" property="realTotalAmount"/>
+        <!--        <result column="payment_mode_type" property="paymentModeType"/>-->
+        <result column="order_status" property="orderStatus"/>
+        <!--        <result column="merchantCode" property="merchantCode"/>-->
+        <!--<result column="trade_status" property="payStatus"/>-->
+        <!--        <result column="is_gift_share" property="isGiftShare"/>-->
+        <!--        <result column="head_img" property="headImg"/>-->
+        <result column="share_customer_code" property="shareCustomerCode"/>
+        <!--        <result column="share_customer_name" property="shareCustomerName"/>-->
+        <result column="trade_source_type" property="tradeSourceType"/>
+        <result column="trade_type" property="tradeType"/>
+        <result column="order_trade_code" property="orderTradeCode"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="update_time" property="gmtModified"/>
+        <result column="cancel_remarks" property="cancelRemarks"/>
+        <collection property="onlineOrderDto" ofType="com.yoao.plugin.hl.vo.order.OnlineOrderDTO" javaType="list">
+            <result column="orderDtlCode" property="orderDtlCode"/>
+            <!--            <result column="subProductType" property="subProductType"/>-->
+            <result column="product_name" property="productName"/>
+            <result column="product_code" property="productCode"/>
+            <result column="unit_price" property="unitPrice"/>
+            <result column="buy_price" property="buyPrice"/>
+            <result column="buy_num" property="buyNum"/>
+            <result column="product_img" property="productImg"/>
+            <!--            <result column="orderStatus" property="orderStatus"/>-->
+            <!--            <result column="study_type" property="studyType"/>-->
+        </collection>
+        <!--<collection property="orderPromotePersonDto" column="{orderCode=orderCode}"
+                    select="com.yoao.cloud.order.persistence.mapper.OrderDao.selectOrderBelong"/>-->
+        <!-- <collection  property="orderRemarkList" column="{orderCode=orderCode,userId=userId}"
+                      select="com.yoao.cloud.order.persistence.mapper.OrderSellerRemarksDao.selectOrderRemarks" />-->
+    </resultMap>
+    <sql id="getOnlineOrderSql">
+        SELECT
+        o.ID,
+        o.code orderCode,
+        o.order_trade_code,
+        o.trade_date,
+        o.real_total_amount,
+        o.order_status,
+        o.share_customer_code,
+        o.trade_source_type,
+        o.trade_type,
+        o.buyer_customer_user_id,
+        o.buyer_customer_code,
+        o.cancel_remarks,
+        o.update_time,
+        o.update_by,
+        tod.code as orderDtlCode,
+        tod.product_name,
+        tod.product_img,
+        tod.product_code,
+        tod.unit_price,
+        tod.buy_price,
+        tod.buy_num
+        <include refid="getOnlineStudyOrderParamSql"/>
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">ASC</when>
+                <otherwise>DESC</otherwise>
+            </choose>
+        </if>
+    </sql>
+    <sql id="getOnlineStudyOrderParamSql">
+        FROM
+        t_order_dtl tod
+        INNER JOIN t_order o ON o.code = tod.order_code
+        inner join crm_customer cc on o.buyer_customer_code=cc.code and cc.deleted=0
+        AND o.deleted = 0
+        AND EXISTS(
+        SELECT
+        1
+        FROM
+        t_order_trade_dtl tod
+        WHERE tod.deleted=0
+        AND tod.order_trade_code=o.order_trade_code
+        <if test="params.orderTradeCode != null and params.orderTradeCode != ''">
+            AND tod.code = #{params.orderTradeCode}
+        </if>
+        )
+        WHERE
+        tod.deleted = 0
+        <choose>
+            <when test="params.tradeType != null and params.tradeType != ''">
+                and o.trade_type = #{params.tradeType}
+            </when>
+            <otherwise>
+                and o.trade_type in ('116062914002598888251800','116340109911598888519993','116295381287338888866778','116838775560368888251731')
+            </otherwise>
+        </choose>
+        <if test="params.orderCode != null and params.orderCode != ''">
+            AND o.code = #{params.orderCode}
+        </if>
+        <if test="params.orderStatus != null and params.orderStatus != ''">
+            AND o.order_status = #{params.orderStatus}
+        </if>
+        <if test="params.tradeDateStart != null ">
+            AND o.trade_date &gt;= #{params.tradeDateStart}
+        </if>
+        <if test="params.tradeDateEnd != null ">
+            AND o.trade_date &lt;= #{params.tradeDateEnd}
+        </if>
+        <if test="params.customerCode != null and params.customerCode != ''">
+            AND o.buyer_customer_code = #{params.customerCode}
+        </if>
+        <if test="params.buyerCustomerCode != null and params.buyerCustomerCode != ''">
+            AND o.buyer_customer_code = #{params.buyerCustomerCode}
+        </if>
+        <if test="params.productName!=null and params.productName!=''">
+            and tod.product_name like concat('%',#{params.productName},'%')
+        </if>
+        <if test="params.buyerMobile!=null and params.buyerMobile!=''">
+            and cc.phone like concat('%',#{params.buyerMobile},'%')
+        </if>
+        <if test="params.buyerName!=null and params.buyerName!=''">
+            and cc.name like concat('%',#{params.buyerName},'%')
+        </if>
+        <if test="params.productCode!=null and params.productCode!=''">
+            and tod.product_code =#{params.productCode}
+        </if>
+
+        <if test="params.buyerCustomerList != null and params.buyerCustomerList.size()>0 ">
+            AND o.buyer_customer_code in
+            <foreach collection="params.buyerCustomerList" item="item" open="(" separator="," close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.tradeSourceType!=null and params.tradeSourceType!='' ">
+            and o.trade_source_type=#{params.tradeSourceType}
+        </if>
+
+    </sql>
+
+    <!-- 移动端-我的订单列表：客户购买的线上课程订单，一行一个订单明细，按下单时间倒序 -->
+    <select id="getMyOnlineStudyOrderPage" resultType="com.yoao.plugin.hl.vo.order.GetMyOrderPageDTO">
+        SELECT o.code AS orderCode,
+               o.order_trade_code AS orderTradeCode,
+               o.trade_date AS tradeDate,
+               o.real_total_amount AS realTotalAmount,
+               o.trade_type AS tradeType,
+               o.order_status AS orderStatus,
+               tod.code AS orderDtlCode,
+               tod.product_name AS productName,
+               tod.product_img AS productImg,
+               tod.product_code AS productCode,
+               tod.unit_price AS unitPrice,
+               tod.buy_price AS buyPrice,
+               tod.buy_num AS buyNum,
+               os.title AS title,
+               os.name AS name,
+               os.img_main AS imgMain
+        FROM t_order o
+            INNER JOIN t_order_dtl tod ON tod.order_code = o.code AND tod.deleted = 0
+            LEFT JOIN t_online_study os ON os.code = tod.product_code AND os.deleted = 0
+        WHERE o.deleted = 0
+        <!-- 当前客户的线上课程订单 -->
+          AND o.buyer_customer_code = #{params.customerCode}
+          AND o.trade_type ='116062914002598888251800'
+        <!-- 已下单（存在支付流水记录），过滤掉未提交的草稿 -->
+        <!--AND EXISTS(SELECT 1 FROM t_order_trade_dtl tdt
+                   WHERE tdt.deleted = 0 AND tdt.order_trade_code = o.order_trade_code)-->
+      <!-- 按下单时间倒序 -->
+        ORDER BY o.trade_date DESC
+    </select>
+
+    <!-- 移动端-我的订单详情：一行一个订单明细，按订单编码查询 -->
+    <select id="getMyOrderDetail" resultType="com.yoao.plugin.hl.vo.order.GetMyOrderPageDTO">
+        SELECT o.code AS orderCode,
+               o.order_trade_code AS orderTradeCode,
+               o.trade_date AS tradeDate,
+               o.real_total_amount AS realTotalAmount,
+               o.trade_type AS tradeType,
+               o.order_status AS orderStatus,
+               tod.code AS orderDtlCode,
+               tod.product_name AS productName,
+               tod.product_img AS productImg,
+               tod.product_code AS productCode,
+               tod.unit_price AS unitPrice,
+               tod.buy_price AS buyPrice,
+               tod.buy_num AS buyNum,
+               os.title AS title,
+               os.name AS name,
+               os.img_main AS imgMain
+        FROM t_order o
+            INNER JOIN t_order_dtl tod ON tod.order_code = o.code AND tod.deleted = 0
+            LEFT JOIN t_online_study os ON os.code = tod.product_code AND os.deleted = 0
+        WHERE o.deleted = 0
+          AND o.code = #{orderCode}
+          AND o.trade_type = '116062914002598888251800'
+        <if test="customerCode != null and customerCode != ''">
+            AND o.buyer_customer_code = #{customerCode}
+        </if>
+    </select>
+
+    <select id="getOnlineOrderDto" resultType="com.yoao.plugin.hl.vo.order.OnlineOrderDTO">
+        select
+            t.product_name,
+            t.product_code,
+            t.product_img,
+            os.study_type as subProductType,
+            t.unit_price,
+            t.buy_price,
+            o.order_status as orderStatus,
+            t.buy_num,
+            os.study_type as studyType
+        from t_order_dtl t
+                 INNER JOIN t_order o on t.order_code = o.code and o.deleted = 0
+                 inner join t_online_study os on os.code = t.product_code and os.deleted = 0
+        where t.order_code = #{orderCode}
+          and t.product_type = '116000632470668888732883'
+          and t.deleted = 0
+    </select>
+    <select id="getOnlineOrderDetail" resultMap="getOnlineOrderDetailMap">
+        select
+            o.id,
+            o.code orderCode,
+            o.trade_date,
+            o.buyer_remarks,
+            o.trade_type,
+            o.trade_source_type,
+            o.order_status,
+            o.real_total_amount,
+            o.due_total_amount,
+            o.buyer_customer_code,
+            o.discounts_total_amount,
+            o.order_trade_code
+        from t_order o
+        where o.code = #{code}
+          and o.deleted = 0 limit 1
+    </select>
+    <resultMap id="getOnlineOrderDetailMap" type="com.yoao.plugin.hl.vo.order.GetOnlineOrderDetailDTO">
+        <result column="id" property="id"/>
+        <result column="orderCode" property="orderCode"/>
+        <result column="trade_date" property="tradeDate"/>
+        <result column="buyer_remarks" property="buyerRemarks"/>
+        <result column="trade_type" property="tradeType"/>
+        <result column="trade_source_type" property="tradeSourceType"/>
+        <result column="platform_merchant_code" property="platformMerchantCode"/>
+        <result column="order_status" property="orderStatus"/>
+        <result column="real_total_amount" property="realTotalAmount"/>
+        <result column="due_total_amount" property="dueTotalAmount"/>
+        <result column="discounts_total_amount" property="discountsTotalAmount"/>
+        <result column="buyer_customer_code" property="buyerCustomerCode"/>
+        <result column="is_gift_share" property="isGiftShare"/>
+        <result column="trade_terminal" property="tradeTerminal"/>
+        <!--<collection property="orderPromotePersonDto" column="{orderCode=orderCode}"
+                    select="com.yoao.cloud.order.persistence.mapper.OrderDao.selectOrderBelong"/>-->
+        <collection property="orderTradeDto"  javaType="list" column="{orderTradeCode = order_trade_code}" select="getOrderTradeDtoByOrderCode">
+        </collection>
+        <collection property="onlineOrderDto"  javaType="list" column="{orderCode = orderCode}" select="getOnlineOrderDto">
+        </collection>
+    </resultMap>
+    <select id="getOrderTradeDtoByOrderCode" resultType="com.yoao.plugin.hl.vo.order.OrderTradeDtlDTO">
+        SELECT
+            tod.code,
+            tod.pay_seq_no,
+            tod.payment_mode_type,
+            tod.real_total_amount,
+            tod.out_trade_no,
+            tod.pay_status,
+            tod.pay_amount
+        FROM
+            t_order_trade_dtl tod
+        WHERE
+            tod.order_trade_code = #{orderTradeCode}
+          AND tod.deleted = 0
+    </select>
+    <select id="getOnlineOrderTotal" resultType="com.yoao.plugin.hl.vo.order.GetOnlineOrderTotalDTO">
+        select COALESCE(sum(o.real_total_amount),0) as "realTotalAmount",
+        COALESCE(sum(tod.buy_num),0) as "buyTotalNum"
+        <include refid="getOnlineStudyOrderParamSql"/>
+    </select>
+
+</mapper>

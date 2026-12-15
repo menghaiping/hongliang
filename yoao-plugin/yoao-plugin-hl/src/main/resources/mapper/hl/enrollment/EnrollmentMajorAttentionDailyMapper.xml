@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentMajorAttentionDailyMapper">
+
+    <!--
+      全站本科专业「查询次数」的唯一写入点。
+      表无 (stat_date, data_year, major_name) 唯一约束（目标库只给主键建唯一索引），
+      并发首查理论上可能插出两行，当前访问量级下接受这个毛刺，
+      沿用「先 UPDATE、影响 0 行再 INSERT」的两步写法（与 heat 表专科级计数一致）。
+    -->
+    <update id="increaseDayAttention">
+        UPDATE enrollment_major_attention_daily
+           SET attention_count = COALESCE(attention_count, 0) + 1,
+               update_time = CURRENT_TIMESTAMP
+         WHERE deleted = 0
+           AND stat_date = #{statDate}
+           AND data_year = #{dataYear}
+           AND major_name = #{majorName}
+    </update>
+
+    <insert id="insertDayAttentionRow">
+        INSERT INTO enrollment_major_attention_daily
+            (stat_date, data_year, major_name, attention_count, sample_total, remark, create_time, update_time, deleted)
+        VALUES
+            (#{statDate}, #{dataYear}, #{majorName}, 1, 0, '专业查询次数自动汇总', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+    </insert>
+
+    <!-- 汇总行：major_name 为空，记当日查询总次数，供页头「样本容量」 -->
+    <update id="increaseDaySample">
+        UPDATE enrollment_major_attention_daily
+           SET sample_total = COALESCE(sample_total, 0) + 1,
+               update_time = CURRENT_TIMESTAMP
+         WHERE deleted = 0
+           AND stat_date = #{statDate}
+           AND data_year = #{dataYear}
+           AND (major_name IS NULL OR major_name = '')
+    </update>
+
+    <insert id="insertDaySampleRow">
+        INSERT INTO enrollment_major_attention_daily
+            (stat_date, data_year, attention_count, sample_total, remark, create_time, update_time, deleted)
+        VALUES
+            (#{statDate}, #{dataYear}, 0, 1, '当日查询总数自动汇总', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+    </insert>
+
+    <!-- 按招生年度读：与 heat 表原来 (year, major_name) 的读口径一一对应 -->
+    <select id="getAttentionByYear" resultType="java.lang.Integer">
+        SELECT COALESCE(SUM(attention_count), 0)
+        FROM enrollment_major_attention_daily
+        WHERE deleted = 0
+          AND data_year = #{dataYear}
+          AND major_name = #{majorName}
+    </select>
+
+    <!-- 跨年度读：门户页不分年度的累计人次 -->
+    <select id="getAttentionAllYear" resultType="java.lang.Integer">
+        SELECT COALESCE(SUM(attention_count), 0)
+        FROM enrollment_major_attention_daily
+        WHERE deleted = 0
+          AND major_name = #{majorName}
+    </select>
+
+</mapper>

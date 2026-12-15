@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.system.mapper.SystemUserMapper">
+
+    <select id="selectUserPage" resultType="com.yoao.plugin.system.entity.SystemUser">
+        <choose>
+            <when test="req.orgCode != null and req.orgCode != '' and req.includeChildren != null and req.includeChildren">
+                with recursive org_scope as (
+                    select id
+                    from sys_org
+                    where code = #{req.orgCode}
+                      and deleted = 0
+                    union all
+                    select child.id
+                    from sys_org child
+                    inner join org_scope parent on child.parent_id = parent.id
+                    where child.deleted = 0
+                )
+            </when>
+            <when test="req.orgId != null and req.includeChildren != null and req.includeChildren">
+                with recursive org_scope as (
+                    select id
+                    from sys_org
+                    where id = #{req.orgId}
+                      and deleted = 0
+                    union all
+                    select child.id
+                    from sys_org child
+                    inner join org_scope parent on child.parent_id = parent.id
+                    where child.deleted = 0
+                )
+            </when>
+            <when test="req.orgIdList != null and req.orgIdList.size > 0 and req.includeChildren != null and req.includeChildren">
+                with recursive org_scope as (
+                    select id
+                    from sys_org
+                    where id in (
+                        <foreach collection="req.orgIdList" item="item" separator=",">
+                            #{item}
+                        </foreach>
+                    )
+                      and deleted = 0
+                    union all
+                    select child.id
+                    from sys_org child
+                    inner join org_scope parent on child.parent_id = parent.id
+                    where child.deleted = 0
+                )
+            </when>
+        </choose>
+        select
+            u.id,
+            u.username,
+            u.user_type as userType,
+            u.code,
+            u.super_user as superUser,
+            u.tree_node as treeNode,
+            u.data_role_id as dataRoleId,
+            u.account,
+            u.password_hash,
+            u.status,
+            u.phone,
+            u.email,
+            u.avatar,
+            u.wechat_qr_code,
+            u.token_ttl_minutes,
+            u.create_time,
+            u.update_time,
+            u.deleted,
+            (select o.name from sys_user_org uo inner join sys_org o on o.id = uo.org_id and o.deleted = 0 where uo.user_id = u.id and uo.deleted = 0 limit 1) as orgName
+        from sys_user u
+        where u.deleted = 0
+        <if test="req.userId != null">
+            and u.id = #{req.userId}
+        </if>
+        <if test="req.code != null">
+            and u.code like concat('%', #{req.code}, '%')
+        </if>
+        <if test="req.orgCode != null and req.orgCode != '' and (req.includeChildren == null or req.includeChildren == false)">
+            and exists (
+                select 1
+                from sys_user_org uo
+                where uo.user_id = u.id
+                  and uo.org_id = (select o.id from sys_org o where o.code = #{req.orgCode} and o.deleted = 0 limit 1)
+                  and uo.deleted = 0
+            )
+        </if>
+        <if test="req.orgCode != null and req.orgCode != '' and req.includeChildren != null and req.includeChildren">
+            and exists (
+                select 1
+                from sys_user_org uo
+                where uo.user_id = u.id
+                  and uo.org_id in (select id from org_scope)
+                  and uo.deleted = 0
+            )
+        </if>
+        <if test="req.orgId != null and (req.includeChildren == null or req.includeChildren == false)">
+            and exists (
+                select 1
+                from sys_user_org uo
+                where uo.user_id = u.id
+                  and uo.org_id = #{req.orgId}
+                  and uo.deleted = 0
+            )
+        </if>
+        <if test="req.orgId != null and req.includeChildren != null and req.includeChildren">
+            and exists (
+                select 1
+                from sys_user_org uo
+                where uo.user_id = u.id
+                  and uo.org_id in (select id from org_scope)
+                  and uo.deleted = 0
+            )
+        </if>
+        <if test="req.orgIdList != null and req.orgIdList.size > 0 and req.includeChildren != null and req.includeChildren">
+            and exists (
+                select 1
+                from sys_user_org uo
+                where uo.user_id = u.id
+                  and uo.org_id in (select id from org_scope)
+                  and uo.deleted = 0
+            )
+        </if>
+        <if test="req.roleId != null">
+            and exists (
+                select 1
+                from sys_user_role ur
+                where ur.user_id = u.id
+                  and ur.role_id = #{req.roleId}
+                  and ur.deleted = 0
+            )
+        </if>
+        <if test="req.status != null">
+            and u.status = #{req.status}
+        </if>
+        <if test="req.account != null and req.account != ''">
+            and u.account like concat('%', #{req.account}, '%')
+        </if>
+        <if test="req.username != null and req.username != ''">
+            and u.username like concat('%', #{req.username}, '%')
+        </if>
+        <if test="req.phone != null and req.phone != ''">
+            and u.phone like concat('%', #{req.phone}, '%')
+        </if>
+        <if test="req.userType != null and req.userType != ''">
+            and u.user_type = #{req.userType}
+        </if>
+        <if test="req.createTimeStart != null">
+            and u.create_time &gt;= #{req.createTimeStart}
+        </if>
+        <if test="req.createTimeEnd != null">
+            and u.create_time &lt;= #{req.createTimeEnd}
+        </if>
+        order by u.id desc
+    </select>
+
+</mapper>

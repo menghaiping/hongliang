@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.lecturer.LecturerMapper">
+
+    <!-- 分页查询讲师列表 -->
+    <select id="getLecturerPage" resultType="com.yoao.plugin.hl.vo.lecturer.GetLecturerPageDTO">
+        SELECT
+            t.id AS id,
+            t.code AS code,
+            t.name AS name,
+            t.contact_name AS contactName,
+            t.create_time AS createTime,
+            t.status
+        FROM t_lecturer t
+        WHERE t.deleted = 0
+        <if test="params.lecturerCode != null and params.lecturerCode != ''">
+            AND t.code = #{params.lecturerCode}
+        </if>
+        <if test="params.lecturerName != null and params.lecturerName != ''">
+            AND t.name LIKE CONCAT('%', #{params.lecturerName}, '%')
+        </if>
+        <if test="params.status != null and params.status != ''">
+            AND t.status = #{params.status}
+        </if>
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">ASC</when>
+                <otherwise>DESC</otherwise>
+            </choose>
+        </if>
+    </select>
+
+    <select id="editLecturerDetails" resultType="com.yoao.plugin.hl.vo.lecturer.EditLecturerDTO">
+        SELECT
+            t.id AS id,
+            t.code AS code,
+            t.name AS name,
+            t.head_img AS headImg,
+            t.sex,
+            t.mobile,
+            t.birthday AS birthday,
+            t.lecturer_intro AS lecturerIntro,
+            t.contact_name AS contactName,
+            t.contact_mobile AS contactMobile,
+            t.status
+        FROM t_lecturer t
+        WHERE t.deleted = 0
+          AND t.code = #{code}
+    </select>
+
+    <select id="countByMobile" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM t_lecturer
+        WHERE mobile = #{mobile}
+          AND deleted = 0
+        <if test="id != null">
+          AND id != #{id}
+        </if>
+    </select>
+
+    <select id="getLecturerStyle" resultType="com.yoao.plugin.hl.vo.lecturer.LecturerStyleResp">
+        SELECT
+            code,
+            head_img AS headImg
+        FROM t_lecturer
+        WHERE deleted = 0
+          AND status = '17919687162970001712991'
+        ORDER BY create_time DESC
+    </select>
+</mapper>

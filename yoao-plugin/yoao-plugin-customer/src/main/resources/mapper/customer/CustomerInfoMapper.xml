@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.customer.mapper.CustomerInfoMapper">
+
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.customer.entity.CustomerInfo">
+        <result column="code" property="code" />
+        <result column="country" property="country" />
+        <result column="province" property="province" />
+        <result column="city" property="city" />
+        <result column="district" property="district" />
+        <result column="detail_address" property="detailAddress" />
+        <result column="customer_code" property="customerCode" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        code, country, province, city, district, detail_address, customer_code
+    </sql>
+</mapper>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.CustomerBelongMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.CustomerBelongDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="code" property="code" />
+        <result column="customer_user_id" property="customerUserId" />
+        <result column="customer_code" property="customerCode" />
+        <result column="merchant_code" property="merchantCode" />
+        <result column="business_belong_code" property="businessBelongCode" />
+        <result column="belong_employee_code" property="belongEmployeeCode" />
+        <result column="belong_employee_name" property="belongEmployeeName" />
+        <result column="belong_lock_status" property="belongLockStatus" />
+        <result column="lock_start_time" property="lockStartTime" />
+        <result column="lock_end_time" property="lockEndTime" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="first_classify_code" property="firstClassifyCode" />
+        <result column="second_classify_code" property="secondClassifyCode" />
+        <result column="three_classify_code" property="threeClassifyCode" />
+        <result column="lock_expire_operate_type" property="lockExpireOperateType" />
+        <result column="lock_expire_source_code" property="lockExpireSourceCode" />
+        <result column="remarks" property="remarks" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        code, customer_user_id, customer_code, merchant_code, business_belong_code, belong_employee_code, belong_employee_name, belong_lock_status, lock_start_time, lock_end_time, create_by, update_by, first_classify_code, second_classify_code, three_classify_code, lock_expire_operate_type, lock_expire_source_code, remarks
+    </sql>
+
+</mapper>

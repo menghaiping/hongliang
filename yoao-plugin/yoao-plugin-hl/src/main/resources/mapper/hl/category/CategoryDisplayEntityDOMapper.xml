@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.category.CategoryDisplayEntityMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.category.CategoryDisplayEntityEntity">
+        <result column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="join_type" property="joinType"/>
+        <result column="entity_type" property="entityType"/>
+        <result column="entity_id" property="entityId"/>
+        <result column="entity_code" property="entityCode"/>
+        <result column="sort_no" property="sortNo"/>
+        <result column="category_display_code" property="categoryDisplayCode"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+    </resultMap>
+
+
+    <select id="getCategoryDisplayAssociationList"
+            resultType="com.yoao.plugin.hl.vo.category.CategoryDisplayEntityDTO">
+        SELECT tcde.id AS id,
+        tcde.code AS code,
+        tcde.create_time ,
+        tcde.update_time ,
+        tcde.join_type AS joinType,
+        tcde.entity_type AS entityType,
+        tcde.entity_id AS entityId,
+        tcde.entity_code AS entityCode,
+        tcde.sort_no AS sortNo,
+        tcde.category_display_code AS categoryDisplayCode,
+        tcde.create_by AS createBy,
+        tcde.update_by AS updateBy,
+        <!--CASE WHEN
+        tcde.entity_type ='1202012111005158888858252'
+        THEN
+        tcc.name||'-'||REPLACE ( tc.path_name, '>', '-' )
+        WHEN tcde.entity_type ='1202012111005248888901021'
+        THEN-->
+        tcdc."name"||'-'||REPLACE ( tcd.path_name, '>', '-' ) as entityPathName
+        <!--END-->
+        FROM t_category_display_entity tcde
+        LEFT JOIN t_category_display tcd ON tcde.entity_type='1202012111005248888901021' AND tcde.entity_code=tcd.code
+        AND tcd.deleted=0
+        LEFT JOIN t_category_display_config tcdc ON tcdc.code = tcd.category_display_config_code and tcdc.deleted=0
+        <!--        LEFT JOIN t_category tc ON tcde.entity_type='1202012111005158888858252' AND tcde.entity_code=tc.code AND-->
+        <!--        tc.deleted=0-->
+        <!--        LEFT JOIN t_category_config tcc ON tcc.code = tc.category_config_code and tcc.deleted=0-->
+        WHERE tcde.deleted = 0
+        AND tcde.category_display_code = #{params.categoryDisplayCode}
+        <if test="params.joinType != null and params.joinType != ''">
+            AND tcde.join_type = ${params.joinType}
+        </if>
+        <if test="params.entityCode != null and params.entityCode != ''">
+            AND tcde.entity_code = #{params.entityCode}
+        </if>
+        <if test="params.entityPathName != null and params.entityPathName != ''">
+            AND <!--(-->
+            tcdc.name like concat('%',#{params.entityPathName},'%') or tcd.path_name like
+            concat('%',#{params.entityPathName},'%' )
+            <!--OR tcc.NAME LIKE concat ( '%', #{params.entityPathName}, '%' ) or tc.path_name like
+            concat('%',#{params.entityPathName},'%' ))-->
+        </if>
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">
+                    ASC
+                </when>
+                <otherwise>
+                    DESC
+                </otherwise>
+            </choose>
+        </if>
+    </select>
+
+    <select id="getChildrenCategoryDisplayList"
+            resultType="com.yoao.plugin.hl.vo.category.CategoryDisplayEntityDTO">
+        SELECT tcde.id                                   AS id,
+               tcde.code                                 AS code,
+               ROW_NUMBER() OVER (ORDER BY tcde.sort_no) AS num,
+               tcde.create_time,
+               tcde.update_time,
+               tcde.join_type                            AS joinType,
+               tcde.entity_type                          AS entityType,
+               tcde.entity_id                            AS entityId,
+               tcde.entity_code                          AS entityCode,
+               tcde.sort_no                              AS sortNo,
+               tcde.category_display_code                AS categoryDisplayCode,
+               tcde.create_by                            AS createBy,
+               tcde.update_by                            AS updateBy
+        FROM t_category_display_entity tcde
+        WHERE tcde.deleted = 0
+          AND tcde.category_display_code = #{entityCode}
+          AND tcde.join_type = #{content}
+        ORDER BY tcde.sort_no
+    </select>
+
+    <select id="getCategoryByCategoryDisplay"
+            resultType="com.yoao.plugin.hl.vo.category.GetCategoryByCategoryDisplayDTO">
+        SELECT tcde.entity_type AS type,
+        CASE tcde.entity_type
+        <!--  WHEN #{basic} THEN (SELECT tc.category_name tcd
+                              FROM t_category tc
+                              WHERE tc.deleted = 0 and tc.code = tcde.entity_code)-->
+        WHEN #{display} THEN (SELECT tcd.category_name tcd
+        FROM t_category_display tcd
+        WHERE tcd.deleted = 0 and tcd.code = tcde.entity_code)
+        END AS name,
+        tcde.entity_id AS entityId,
+        tcde.entity_code AS entityCode
+        FROM t_category_display_entity tcde
+        WHERE tcde.category_display_code = #{code}
+        AND tcde.join_type = #{type}
+        AND tcde.deleted = 0
+    </select>
+
+    <select id="getCategoryDisplayAndCategoryInfo"
+            resultType="com.yoao.plugin.hl.vo.category.GetCategoryDisplayAndCategoryInfoDTO">
+        SELECT tcd.code,
+        tcd.category_name AS entityName,
+        tcdc.code AS TYPE,
+        tcdc.NAME AS typeName,
+        tcdc.status AS status
+        FROM "t_category_display" tcd
+        LEFT JOIN t_category_display_config tcdc ON tcdc.code = tcd.category_display_config_code
+        WHERE tcd.deleted = 0
+        AND tcd.code IN
+        <foreach collection="list" item="item" index="index" open="(" close=")" separator=",">
+            #{item}
+        </foreach>
+        <!--UNION
+        SELECT tc.code,
+        tc.category_name AS entityName,
+        tcc.code AS TYPE,
+        tcc.NAME AS typeName,
+        tcc.status AS status
+        FROM t_category tc
+        LEFT JOIN t_category_config tcc ON tcc.code = tc.category_config_code
+        AND tcc.deleted = 0
+        WHERE tc.deleted = 0
+        AND tc.code IN
+        <foreach collection="list" item="item" index="index" open="(" close=")" separator=",">
+            #{item}
+        </foreach>-->
+    </select>
+
+    <update id="updateSortToNull">
+        UPDATE t_category_display_entity
+        SET
+        <if test="categoryDisplayCode != null and categoryDisplayCode != ''">
+            sort_no = null,
+        </if>
+        <if test="categoryDisplayEntityCode != null and categoryDisplayEntityCode != ''">
+            sort_no = #{sortNo},
+        </if>
+        update_by = #{userId},update_time = now()
+        WHERE deleted = 0
+        <if test="categoryDisplayCode != null and categoryDisplayCode != ''">
+            AND category_display_code = #{categoryDisplayCode} AND sort_no = #{sortNo}
+        </if>
+        <if test="categoryDisplayEntityCode != null and categoryDisplayEntityCode != ''">
+            AND code = #{categoryDisplayEntityCode}
+        </if>
+    </update>
+
+    <select id="getAssociatedPerson" resultType="com.yoao.plugin.hl.vo.category.GetAssociatedPersonDTO">
+        SELECT tcde.category_display_code AS categoryDisplayCode,
+        tcd.category_name AS categoryDisplayName,
+        tcd.category_display_config_code AS categoryDisplayConfigCode,
+        tcdc.name AS categoryDisplayConfigName,
+        tcdc.status AS categoryDisplayConfigStatus
+        FROM t_category_display_entity tcde
+        LEFT JOIN t_category_display tcd ON tcd.code = tcde.category_display_code AND tcd.deleted = 0
+        LEFT JOIN t_category_display_config tcdc
+        ON tcdc.code = tcd.category_display_config_code AND tcdc.deleted = 0
+        WHERE tcde.deleted = 0
+        AND tcde.join_type = '1202012081515518888501710'
+        AND entity_code IN
+        <foreach item="item" index="index" collection="list" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <update id="deleteBySynchronizationType">
+        UPDATE t_category_display_entity
+        SET deleted = 1,
+        update_time = NOW()
+        WHERE code IN (
+        SELECT tcde.code
+        FROM t_category_display_entity tcde
+        LEFT JOIN t_category_display tcd
+        ON tcd.code = tcde.category_display_code AND tcd.deleted = 0
+        LEFT JOIN t_category_display_config tcdc
+        ON tcdc.code = tcd.category_display_config_code AND tcdc.deleted = 0
+        WHERE tcde.deleted = 0
+        AND tcde.entity_code IN
+        <foreach item="item" index="index" collection="list" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+        <if test="type != null and type != ''">
+            AND tcdc.category_biz_type = #{type}
+        </if>
+        )
+    </update>
+</mapper>

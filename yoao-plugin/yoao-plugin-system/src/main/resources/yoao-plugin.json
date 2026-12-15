@@ -1,0 +1,11 @@
+{
+  "id": "system",
+  "name": "系统管理",
+  "version": "1.0.0",
+  "mainClass": "com.yoao.plugin.system.SystemPlugin",
+  "autoConfiguration": "com.yoao.plugin.system.SystemPluginAutoConfiguration",
+  "dependsOn": [],
+  "system": ["yoao-admin","hl-service","yoao-sm"],
+  "order": 1,
+  "enabled": true
+}

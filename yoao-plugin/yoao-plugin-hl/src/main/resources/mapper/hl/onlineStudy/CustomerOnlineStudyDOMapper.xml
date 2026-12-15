@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.onlineStudy.CustomerOnlineStudyMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.onlineStudy.CustomerOnlineStudyEntity">
+        <result column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="buyer_customer_user_id" property="buyerCustomerUserId"/>
+        <result column="buyer_customer_code" property="buyerCustomerCode"/>
+        <result column="equity_customer_user_id" property="equityCustomerUserId"/>
+        <result column="equity_customer_code" property="equityCustomerCode"/>
+        <result column="online_study_code" property="onlineStudyCode"/>
+        <result column="online_study_title" property="onlineStudyTitle"/>
+        <result column="online_study_name" property="onlineStudyName"/>
+        <result column="is_equity_expire" property="isEquityExpire"/>
+        <result column="equity_start_date" property="equityStartDate"/>
+        <result column="equity_end_date" property="equityEndDate"/>
+        <result column="status" property="status"/>
+        <result column="equity_source_type" property="equitySourceType"/>
+        <result column="equity_source_code" property="equitySourceCode"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="order_dtl_code" property="orderDtlCode"/>
+    </resultMap>
+</mapper>

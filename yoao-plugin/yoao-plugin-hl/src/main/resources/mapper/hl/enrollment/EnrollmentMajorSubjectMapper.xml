@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentMajorSubjectMapper">
+
+    <!-- 分页查询本科专业考试科目列表 -->
+    <select id="getMajorSubjectPage" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentMajorSubjectEntity">
+        SELECT
+            id,
+            major_code AS majorCode,
+            major_name AS majorName,
+            exam_subject_code AS examSubjectCode,
+            exam_subject AS examSubject,
+            year
+        FROM enrollment_major_subject
+        WHERE deleted = 0
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND major_name LIKE CONCAT('%', #{params.majorName}, '%')
+        </if>
+        <if test="params.examSubject != null and params.examSubject != ''">
+            AND exam_subject LIKE CONCAT('%', #{params.examSubject}, '%')
+        </if>
+        ORDER BY major_name ASC
+    </select>
+
+    <!-- 根据专业代码查询考试科目 -->
+    <!-- enrollment_major_subject.major_code 存的是「考试专业类别代号」（如 01/N6）， -->
+    <!-- 而调用方手上的往往是「教育部国标专业代码」（如 080601），旧写法恒返回空。 -->
+    <!-- 现在同时支持两套代码：命中国标码时通过桥表 major_code_mapping 反查类别代号。 -->
+    <select id="getSubjectByMajorCode" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentMajorSubjectEntity">
+        SELECT
+            id,
+            major_code AS majorCode,
+            major_name AS majorName,
+            exam_subject_code AS examSubjectCode,
+            exam_subject AS examSubject,
+            year
+        FROM enrollment_major_subject
+        WHERE deleted = 0
+        AND (
+            major_code = #{majorCode}
+            OR major_code IN (
+                SELECT m.exam_category_code
+                FROM major_code_mapping m
+                WHERE m.deleted = 0
+                  AND m.major_code = #{majorCode}
+            )
+        )
+        ORDER BY year DESC
+    </select>
+
+</mapper>

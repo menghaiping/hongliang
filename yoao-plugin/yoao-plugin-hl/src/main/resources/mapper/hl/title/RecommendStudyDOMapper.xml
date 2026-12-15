@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.RecommendStudyMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.RecommendStudyDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="paper_code" property="paperCode" />
+        <result column="paper_versions_code" property="paperVersionsCode" />
+        <result column="recommend_type" property="recommendType" />
+        <result column="recommend_code" property="recommendCode" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, paper_code, paper_versions_code, recommend_type, recommend_code
+    </sql>
+    <select id="recommendStudyDtl" resultType="com.yoao.plugin.hl.dto.title.dto.RecommendStudyDTO">
+        select trs.paper_code          as paperCode,
+               trs.paper_versions_code as paperVersionsCode,
+               trs.recommend_type      as recommendType,
+               trs.recommend_code      as recommendCode,
+               trs.recommend_sub_type  as recommendSubType,
+               trs.recommend_name      as recommendName,
+               trs.sort,
+               trs.way,
+               pv.paper_name           as name
+        from t_recommend_study trs
+                 inner join t_paper_versions pv on pv.code = trs.paper_versions_code and pv.deleted = 0
+        where trs.deleted = 0
+          and trs.site = '117390061846668888859169'
+          and trs.paper_versions_code = #{params.versionsCode}
+          and trs.paper_code = #{params.code}
+        union all
+        select trs.paper_code          as paperCode,
+               trs.paper_versions_code as paperVersionsCode,
+               trs.recommend_type      as recommendType,
+               trs.recommend_code      as recommendCode,
+               trs.recommend_sub_type  as recommendSubType,
+               trs.recommend_name      as recommendName,
+               trs.sort,
+               trs.way,
+               tv.title_stem_name           as name
+        from t_recommend_study trs
+                 inner join t_title_versions tv on tv.code = trs.paper_versions_code and tv.deleted = 0
+        where trs.deleted = 0
+          and trs.site = '117390061732608888533839'
+          and trs.paper_versions_code = #{params.versionsCode}
+          and trs.paper_code = #{params.code}
+    </select>
+
+</mapper>

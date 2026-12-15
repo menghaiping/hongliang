@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.advertisement.AdvertisingMapper">
+
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.advertisement.Advertising">
+        <result column="code" property="code" />
+        <result column="location" property="location" />
+        <result column="start_time" property="startTime" />
+        <result column="end_time" property="endTime" />
+        <result column="status" property="status" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        code, name, location, start_time, end_time, status, platform
+    </sql>
+    <select id="page" resultType="com.yoao.plugin.hl.vo.advertisement.GetAdvertisingInfoPageView">
+        SELECT
+            id,
+            code,
+            location,
+            start_time,
+            end_time,
+            create_by,
+            update_by,
+            create_time,
+            status,
+            update_time,
+            deleted
+        FROM t_advertising
+            WHERE deleted=0
+        <if test="params.status != null and params.status != ''">
+            AND status = #{params.status}
+        </if>
+        <if test="params.location != null and params.location != ''">
+            AND location = #{params.location}
+        </if>
+        order by create_time desc
+    </select>
+    <select id="checkAdvertExists"
+            resultType="com.yoao.plugin.hl.vo.advertisement.GetAdvertisingInfoPageView">
+        SELECT
+            id,
+            code,
+            location,
+            start_time,
+            end_time
+        FROM t_advertising WHERE deleted=0
+        and location =#{params.location}
+        <if test="params.startTime != null ">
+            AND #{params.startTime} &lt;= end_time
+        </if>
+        <if test="params.endTime != null ">
+            AND  #{params.endTime} &gt;= start_time
+        </if>
+        <if test="params.code != null ">
+            AND  code != #{params.code}
+        </if>
+    </select>
+</mapper>

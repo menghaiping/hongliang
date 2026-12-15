@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentUndergraduateReverseMapper">
+
+    <!-- 分页查询本科反向查询列表 -->
+    <select id="getUndergraduateReversePage" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentJuniorMajorMappingEntity">
+        SELECT
+            id,
+            group_seq AS groupSeq,
+            junior_code AS juniorCode,
+            junior_name AS juniorName,
+            major_code AS majorCode,
+            major_name AS majorName,
+            exam_subject AS examSubject,
+            year
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND major_name LIKE CONCAT('%', #{params.majorName}, '%')
+        </if>
+        <if test="params.majorCode != null and params.majorCode != ''">
+            AND major_code = #{params.majorCode}
+        </if>
+        <if test="params.juniorName != null and params.juniorName != ''">
+            AND junior_name LIKE CONCAT('%', #{params.juniorName}, '%')
+        </if>
+        <if test="params.examSubject != null and params.examSubject != ''">
+            AND exam_subject LIKE CONCAT('%', #{params.examSubject}, '%')
+        </if>
+        ORDER BY major_name ASC, junior_name ASC, year DESC
+    </select>
+
+    <!-- 查询本科专业可接收的专科专业列表 -->
+    <select id="getJuniorMajorListByMajorCode" resultType="com.yoao.plugin.hl.vo.enrollment.GetUndergraduateReverseQueryResp$JuniorMajorInfo">
+        SELECT
+            junior_code AS juniorCode,
+            junior_name AS juniorName,
+            exam_subject AS examSubject
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        AND major_code = #{majorCode}
+        AND year = #{year}
+        ORDER BY junior_name ASC
+    </select>
+
+    <!-- 查询本科专业名称列表（用于自动补全） -->
+    <select id="getMajorNameList" resultType="java.lang.String">
+        SELECT DISTINCT major_name
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        <if test="majorName != null and majorName != ''">
+            AND major_name LIKE CONCAT('%', #{majorName}, '%')
+        </if>
+        ORDER BY major_name ASC
+        LIMIT 20
+    </select>
+
+    <!-- 查询专科专业名称列表（用于自动补全） -->
+    <select id="getJuniorNameList" resultType="java.lang.String">
+        SELECT DISTINCT junior_name
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        <if test="juniorName != null and juniorName != ''">
+            AND junior_name LIKE CONCAT('%', #{juniorName}, '%')
+        </if>
+        ORDER BY junior_name ASC
+        LIMIT 20
+    </select>
+
+    <!-- ==================== 门户「本科反向查询」页 ==================== -->
+
+    <!-- 本科专业基名表达式：剥掉括号后缀（既有「（本科层次职业教育专业）」这类解释性括注，
+         也有未来可能出现的新后缀），再去掉全角/半角空格，让两种写法落到同一个键上。
+         与 EnrollmentScoreLineMapper 的 baseNameExpr 同思路，但那边只剥「（含XXX）」，这里要剥全部 -->
+    <sql id="reverseBaseNameExpr">
+        trim(regexp_replace(regexp_replace(major_name, '[（(].*$', ''), '[[:space:]　]', '', 'g'))
+    </sql>
+
+    <!-- 对照表覆盖的年度：页面年度下拉用它，只给真的有对照数据的年度 -->
+    <select id="getReverseYears" resultType="java.lang.Integer">
+        SELECT DISTINCT year
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        ORDER BY year DESC
+    </select>
+
+    <!-- 按本科专业基名拉该年度的全部对照行。同一个专科专业名可能挂新旧两个国标码
+         （如「软件技术」510203/590108/610205），这里不去重，由 Service 按名称合并 juniorCodes -->
+    <select id="getReverseRows" resultType="com.yoao.plugin.hl.vo.enrollment.UndergraduateReverseRow">
+        SELECT
+            junior_code AS juniorCode,
+            junior_name AS juniorName,
+            major_code AS majorCode,
+            major_name AS majorName,
+            enroll_major_code AS enrollMajorCode,
+            exam_subject_code AS examSubjectCode,
+            exam_subject AS examSubject,
+            year
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+          AND year = #{year}
+          AND <include refid="reverseBaseNameExpr"/> = #{majorName}
+        ORDER BY junior_name ASC, junior_code ASC
+    </select>
+
+    <!-- 基名精确匹配不到时按关键词兜底：用户可能只输「计算机」，取名称最短、最贴关键词的基名 -->
+    <select id="getReverseBestMajorName" resultType="java.lang.String">
+        SELECT base_name FROM (
+            SELECT <include refid="reverseBaseNameExpr"/> AS base_name
+            FROM enrollment_junior_major_mapping
+            WHERE deleted = 0 AND year = #{year}
+        ) t
+        WHERE base_name LIKE '%' || #{keyword} || '%'
+        GROUP BY base_name
+        ORDER BY length(base_name) ASC, base_name ASC
+        LIMIT 1
+    </select>
+
+    <!-- 同一招考代号同年度的全部本科专业名：省控线是按代号统计的，
+         所以页面「本专业存在多个名称」的提示口径也按代号取 -->
+    <select id="getRelatedMajorNames" resultType="java.lang.String">
+        SELECT DISTINCT <include refid="reverseBaseNameExpr"/> AS base_name
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+          AND year = #{year}
+          AND enroll_major_code = #{enrollMajorCode}
+        ORDER BY 1
+    </select>
+
+    <!-- 省控线按招考代号取全部年度：页面年度是 2027，而省控线只出到 2026，折线图画的是「近年」全量，
+         不能按页面年度过滤。同一年若开裂成多条取最高分，避免一年两个点 -->
+    <select id="getScoreLineByEnrollCode" resultType="com.yoao.plugin.hl.vo.enrollment.ScoreLineChartResp$ScoreLinePoint">
+        SELECT
+            year,
+            MAX(score_line) AS scoreLine
+        FROM enrollment_score_line
+        WHERE deleted = 0
+          AND major_code = #{enrollMajorCode}
+        GROUP BY year
+        ORDER BY year ASC
+    </select>
+
+    <!-- 查询本科专业统计信息 -->
+    <select id="getUndergraduateStatistics" resultType="java.util.Map">
+        SELECT
+            COUNT(*) AS totalRecords,
+            COUNT(DISTINCT major_name) AS majorCount,
+            COUNT(DISTINCT junior_name) AS juniorCount,
+            COUNT(DISTINCT exam_subject) AS examSubjectCount
+        FROM enrollment_junior_major_mapping
+        WHERE deleted = 0
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND major_name LIKE CONCAT('%', #{params.majorName}, '%')
+        </if>
+    </select>
+
+</mapper>

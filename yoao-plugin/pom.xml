@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.yoao</groupId>
+        <artifactId>yoao-master</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <groupId>com.yoao</groupId>
+    <artifactId>yoao-plugin</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>yoao-plugin</name>
+    <description>yoao backend plugin parent project</description>
+
+    <modules>
+        <module>yoao-plugin-api</module>
+        <module>yoao-plugin-system</module>
+        <module>yoao-plugin-customer</module>
+        <module>yoao-plugin-hl</module>
+    </modules>
+
+    <properties>
+        <java.version>17</java.version>
+        <mybatis-plus.version>3.5.19</mybatis-plus.version>
+        <jjwt.version>0.11.5</jjwt.version>
+        <springdoc.version>3.0.3</springdoc.version>
+        <rocketmq.version>2.3.6</rocketmq.version>
+        <okhttp.version>4.12.0</okhttp.version>
+    </properties>
+</project>

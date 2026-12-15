@@ -1,0 +1,11 @@
+{
+  "id": "customer",
+  "name": "客户维护",
+  "version": "1.0.0",
+  "mainClass": "com.yoao.plugin.customer.CustomerPlugin",
+  "autoConfiguration": "com.yoao.plugin.customer.CustomerPluginAutoConfiguration",
+  "dependsOn": [],
+  "system": ["yoao-admin","yoao-mobile","hl-service"],
+  "order": 2,
+  "enabled": true
+}

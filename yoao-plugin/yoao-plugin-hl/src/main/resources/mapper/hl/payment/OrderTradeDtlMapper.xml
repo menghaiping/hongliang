@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.payment.OrderTradeDtlMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.boot.pay.entity.OrderTradeDtlEntity">
+        <result column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="order_trade_code" property="orderTradeCode"/>
+        <result column="order_code" property="orderCode"/>
+        <result column="customer_code" property="customerCode"/>
+        <result column="trade_name" property="tradeName"/>
+        <result column="payment_mode_type" property="paymentModeType"/>
+        <result column="payment_mch_no" property="paymentMchNo"/>
+        <result column="pay_status" property="payStatus"/>
+        <result column="pay_amount" property="payAmount"/>
+        <result column="pay_seq_no" property="paySeqNo"/>
+        <result column="paid_total_amount" property="paidTotalAmount"/>
+        <result column="real_total_amount" property="realTotalAmount"/>
+        <result column="unpaid_total_amount" property="unpaidTotalAmount"/>
+        <result column="out_trade_no" property="outTradeNo"/>
+        <result column="request_params" property="requestParams"/>
+        <result column="return_params" property="returnParams"/>
+        <result column="notify_params" property="notifyParams"/>
+        <result column="payment_voucher_code" property="paymentVoucherCode"/>
+        <result column="payer_type" property="payerType"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="notify_success_time" property="notifySuccessTime"/>
+    </resultMap>
+</mapper>

@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentScoreLineMapper">
+
+    <!-- 分页查询省控分数线列表 -->
+    <select id="getScoreLinePage" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentScoreLineEntity">
+        SELECT
+            id,
+            major_code AS majorCode,
+            major_name AS majorName,
+            year,
+            score_line AS scoreLine
+        FROM enrollment_score_line
+        WHERE deleted = 0
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND major_name LIKE CONCAT('%', #{params.majorName}, '%')
+        </if>
+        <if test="params.majorCode != null and params.majorCode != ''">
+            AND major_code = #{params.majorCode}
+        </if>
+        ORDER BY major_name ASC, year DESC
+    </select>
+
+    <!-- 查询专业的历年省控分数线 -->
+    <!-- 本表 major_code 存的是「招考专业代号」（如 D3），调用方手上的往往是国标码（如 100501K），旧写法恒返回空。 -->
+    <!-- 不跨年过滤：同一国标专业历史上换过代号（如 光电信息科学与工程 2023=J1、2026=W7）时，折线要能同时出这两年。 -->
+    <select id="getScoreLineByMajorCode" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentScoreLineEntity">
+        SELECT
+            id,
+            major_code AS majorCode,
+            major_name AS majorName,
+            year,
+            score_line AS scoreLine
+        FROM enrollment_score_line
+        WHERE deleted = 0
+        AND (
+            major_code = #{majorCode}
+            OR major_code IN (
+                SELECT j.enroll_major_code
+                FROM enrollment_junior_major_mapping j
+                WHERE j.deleted = 0
+                  AND j.major_code = #{majorCode}
+                  AND j.enroll_major_code IS NOT NULL
+                  AND j.enroll_major_code != ''
+            )
+        )
+        ORDER BY year ASC
+    </select>
+
+    <!-- 查询专业的历年省控分数线（用于折线图），同样兼容国标码与招考代号两套入参 -->
+    <select id="getScoreLineChart" resultType="java.util.Map">
+        SELECT
+            year,
+            score_line AS scoreLine
+        FROM enrollment_score_line
+        WHERE deleted = 0
+        <if test="params.majorCode != null and params.majorCode != ''">
+            AND (
+                major_code = #{params.majorCode}
+                OR major_code IN (
+                    SELECT j.enroll_major_code
+                    FROM enrollment_junior_major_mapping j
+                    WHERE j.deleted = 0
+                      AND j.major_code = #{params.majorCode}
+                      AND j.enroll_major_code IS NOT NULL
+                      AND j.enroll_major_code != ''
+                )
+            )
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND major_name LIKE CONCAT('%', #{params.majorName}, '%')
+        </if>
+        ORDER BY year ASC
+    </select>
+
+    <!-- 查询专业名称列表（用于自动补全） -->
+    <select id="getMajorNameList" resultType="java.lang.String">
+        SELECT DISTINCT major_name
+        FROM enrollment_score_line
+        WHERE deleted = 0
+        <if test="majorName != null and majorName != ''">
+            AND major_name LIKE CONCAT('%', #{majorName}, '%')
+        </if>
+        ORDER BY major_name ASC
+        LIMIT 20
+    </select>
+
+    <!--
+      专业「基名」表达式：
+      1) 剥掉源数据自带的别名括注「计算机科学与技术（含计算机应用工程）」→ 计算机科学与技术；
+      2) 去掉半角/全角空格（PDF 拆行会产出「机械设计制 造及自动化」）与零宽字符。
+      基名是本表对外的查询口径：门户页只给一个「报考专业」输入框，用户不会输入别名括注。
+    -->
+    <sql id="baseNameExpr">
+        trim(regexp_replace(regexp_replace(major_name, '[（(]含.*$', ''), '[[:space:]　]', '', 'g'))
+    </sql>
+
+    <!-- 按基名查历年省控线：实测同一基名在同一年只有一条（不会出现一年两个柱子），按年份倒序给前端画图 -->
+    <select id="getScoreLineTrend" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentScoreLineEntity">
+        SELECT
+            id,
+            major_code AS majorCode,
+            major_name AS majorName,
+            year,
+            score_line AS scoreLine
+        FROM enrollment_score_line
+        WHERE deleted = 0
+          AND <include refid="baseNameExpr"/> = #{baseName}
+        ORDER BY year DESC
+    </select>
+
+    <!-- 基名模糊兜底：用户可能只输「计算机」，取包含关键词且年份覆盖最多的基名（同等时取名字最短、最贴关键词的） -->
+    <select id="getScoreLineBestBaseName" resultType="java.lang.String">
+        SELECT base_name
+        FROM (
+            SELECT <include refid="baseNameExpr"/> AS base_name
+            FROM enrollment_score_line
+            WHERE deleted = 0
+        ) t
+        WHERE base_name LIKE '%' || #{keyword} || '%'
+        GROUP BY base_name
+        ORDER BY count(*) DESC, length(base_name) ASC, base_name ASC
+        LIMIT 1
+    </select>
+
+    <!-- 基名下拉：与趋势查询同一口径（剥括注去重），避免用户选中一个带「（含XXX）」的长名字 -->
+    <select id="getMajorBaseNameList" resultType="java.lang.String">
+        SELECT DISTINCT <include refid="baseNameExpr"/> AS base_name
+        FROM enrollment_score_line
+        WHERE deleted = 0
+          AND major_name IS NOT NULL
+          AND major_name &lt;&gt; ''
+        <if test="majorName != null and majorName != ''">
+            AND major_name LIKE '%' || #{majorName} || '%'
+        </if>
+        ORDER BY base_name ASC
+        LIMIT 20
+    </select>
+
+    <select id="getLatestYear" resultType="java.lang.Integer">
+        SELECT max(year)
+        FROM enrollment_score_line
+        WHERE deleted = 0
+    </select>
+
+    <!--
+        导入批量写入：按 (major_code, year) upsert。
+        唯一索引是带 WHERE deleted = 0 的部分索引，ON CONFLICT 必须带同一谓词
+    -->
+    <insert id="upsertImportBatch">
+        INSERT INTO enrollment_score_line
+            (major_code, major_name, year, score_line,
+             create_time, update_time, create_by, update_by, deleted)
+        VALUES
+        <foreach collection="list" item="it" separator=",">
+            (#{it.majorCode}, #{it.majorName}, #{it.year}, #{it.scoreLine},
+             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, #{operator}, #{operator}, 0)
+        </foreach>
+        ON CONFLICT (major_code, year) WHERE deleted = 0
+        DO UPDATE SET
+            major_name = EXCLUDED.major_name,
+            score_line = EXCLUDED.score_line,
+            update_by  = EXCLUDED.update_by,
+            update_time = CURRENT_TIMESTAMP
+    </insert>
+
+    <!-- 已经存在的业务键，用来区分本次是新增还是更新 -->
+    <select id="selectKeysByYear" resultType="java.lang.String">
+        SELECT CONCAT(major_code, '|', year)
+        FROM enrollment_score_line
+        WHERE deleted = 0
+          AND year = #{year}
+    </select>
+
+    <!-- 模板底稿：优先取目标年度之前的最新年度 -->
+    <select id="selectTemplateRows"
+            resultType="com.yoao.plugin.hl.dto.enrollment.EnrollmentScoreLineImportRow">
+        SELECT
+            major_code AS majorCode,
+            major_name AS majorName,
+            score_line::text AS scoreLine,
+            year
+        FROM enrollment_score_line
+        WHERE deleted = 0
+          AND year = COALESCE(
+                (SELECT MAX(year) FROM enrollment_score_line
+                  WHERE deleted = 0
+                  <if test="year != null">AND year &lt; #{year}</if>),
+                (SELECT MAX(year) FROM enrollment_score_line WHERE deleted = 0))
+        ORDER BY major_code
+    </select>
+
+</mapper>

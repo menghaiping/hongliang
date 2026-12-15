@@ -1,0 +1,341 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentSchoolMajorMapper">
+
+    <!--
+      分页查询院校招生专业列表。
+      不返回 normal_plan / veteran_plan / poverty_plan / total_plan —— 这四列是 ETL 从
+      enrollment_major_plan 派生回填的副本，只填空不更新，且同校同专业多行会重复计入。
+      计划数一律走 enrollment_major_plan（见 EnrollmentMajorPlanMapper）。
+    -->
+    <select id="getSchoolMajorPage" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentSchoolMajorEntity">
+        SELECT
+            id,
+            school_code AS schoolCode,
+            school_name AS schoolName,
+            school_type AS schoolType,
+            major_code AS majorCode,
+            major_name AS majorName,
+            duration_years AS durationYears,
+            is_normal AS isNormal,
+            is_art AS isArt,
+            tuition_fee AS tuitionFee,
+            accommodation_fee AS accommodationFee,
+            study_location AS studyLocation,
+            remark,
+            year
+        FROM enrollment_school_major
+        WHERE deleted = 0
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND major_name LIKE CONCAT('%', #{params.majorName}, '%')
+        </if>
+        <if test="params.schoolName != null and params.schoolName != ''">
+            AND school_name LIKE CONCAT('%', #{params.schoolName}, '%')
+        </if>
+        <if test="params.schoolType != null and params.schoolType != ''">
+            AND school_type = #{params.schoolType}
+        </if>
+        ORDER BY school_name ASC, major_name ASC
+    </select>
+
+    <!--
+      汇总统计：改读 enrollment_major_plan（年度 × 院校 × 考试专业类别 × 计划类型），
+      不再读 enrollment_school_major 的四列计划数 —— 那四列是 ETL 从本表派生回填的副本，
+      只填空不更新，且同校同专业多行时会重复计入（实测 2026 河南工程学院软件工程被算成 1000，真实 250）。
+      计划数只认一个权威源，后台汇总与门户「招生计划查询」才对得上。
+
+      实测口径对比（2026 年）：school_major 四列去重前 105887（重复行被算两次）
+      → 去重后 104728（又漏了 930）；enrollment_major_plan 105658。
+      那 930 是 6 个「临床医学(学制三年)」这类专业 —— 名单表用中文数字写的学制后缀
+      没被 ETL 的 (学制[0-9]+年) 规则剥掉，所以名单表里没回填上。旧口径两头都错。
+
+      院校类别回退顺序：本表值 → 院校字典按教育部代码（字典只有 2025/2026 快照）→ 院校字典按校名。
+      已知盲区：郑州轻工业大学、河南警察学院 2023/2024 有招但 2025/2026 已不在招生院校字典，
+      无法解析类别（2023 年 58 行 2204 个计划、2024 年 87 行 1287 个计划），这部分只进「合计」。
+      不拿 school_major 的 school_type 当兜底：2023 把它俩误标成了民办。
+    -->
+    <select id="getSchoolMajorSummary" resultType="com.yoao.plugin.hl.vo.enrollment.EnrollmentSchoolMajorSummaryVO">
+        SELECT
+            COALESCE(SUM(CASE WHEN t.school_type = '公办' AND t.plan_type = 'normal'  THEN t.plan_count END), 0) AS publicNormal,
+            COALESCE(SUM(CASE WHEN t.school_type = '公办' AND t.plan_type = 'veteran' THEN t.plan_count END), 0) AS publicVeteran,
+            COALESCE(SUM(CASE WHEN t.school_type = '公办' AND t.plan_type = 'poverty' THEN t.plan_count END), 0) AS publicPoverty,
+            COALESCE(SUM(CASE WHEN t.school_type = '公办' THEN t.plan_count END), 0) AS publicTotal,
+            COALESCE(SUM(CASE WHEN t.school_type = '民办' AND t.plan_type = 'normal'  THEN t.plan_count END), 0) AS privateNormal,
+            COALESCE(SUM(CASE WHEN t.school_type = '民办' AND t.plan_type = 'veteran' THEN t.plan_count END), 0) AS privateVeteran,
+            COALESCE(SUM(CASE WHEN t.school_type = '民办' AND t.plan_type = 'poverty' THEN t.plan_count END), 0) AS privatePoverty,
+            COALESCE(SUM(CASE WHEN t.school_type = '民办' THEN t.plan_count END), 0) AS privateTotal,
+            COALESCE(SUM(CASE WHEN t.plan_type = 'normal'  THEN t.plan_count END), 0) AS totalNormal,
+            COALESCE(SUM(CASE WHEN t.plan_type = 'veteran' THEN t.plan_count END), 0) AS totalVeteran,
+            COALESCE(SUM(CASE WHEN t.plan_type = 'poverty' THEN t.plan_count END), 0) AS totalPoverty,
+            COALESCE(SUM(t.plan_count), 0) AS grandTotal
+        FROM (
+            SELECT
+                COALESCE(NULLIF(p.school_type, ''),
+                         (SELECT es.school_type FROM enrollment_school es
+                           WHERE es.deleted = 0
+                             AND NULLIF(p.school_code, '') IS NOT NULL
+                             AND es.school_code = p.school_code
+                             AND NULLIF(es.school_type, '') IS NOT NULL
+                           ORDER BY es.year DESC LIMIT 1),
+                         (SELECT es.school_type FROM enrollment_school es
+                           WHERE es.deleted = 0 AND es.school_name = p.school_name
+                             AND NULLIF(es.school_type, '') IS NOT NULL
+                           ORDER BY es.year DESC LIMIT 1)) AS school_type,
+                p.plan_type,
+                p.plan_count
+            FROM enrollment_major_plan p
+            WHERE p.deleted = 0
+            <if test="params.year != null">
+                AND p.data_year = #{params.year}
+            </if>
+            <if test="params.majorName != null and params.majorName != ''">
+                AND p.major_name LIKE CONCAT('%', #{params.majorName}, '%')
+            </if>
+            <if test="params.schoolName != null and params.schoolName != ''">
+                AND p.school_name LIKE CONCAT('%', #{params.schoolName}, '%')
+            </if>
+            <if test="params.includeNormal != null and params.includeNormal == 0">
+                AND p.plan_type &lt;&gt; 'normal'
+            </if>
+            <if test="params.includeVeteran != null and params.includeVeteran == 0">
+                AND p.plan_type &lt;&gt; 'veteran'
+            </if>
+            <if test="params.includePoverty != null and params.includePoverty == 0">
+                AND p.plan_type &lt;&gt; 'poverty'
+            </if>
+        ) t
+        <if test="params.schoolType != null and params.schoolType != ''">
+            WHERE t.school_type = #{params.schoolType}
+        </if>
+    </select>
+
+    <!-- 查询专业名称列表（用于自动补全） -->
+    <select id="getMajorNameList" resultType="java.lang.String">
+        SELECT DISTINCT major_name
+        FROM enrollment_school_major
+        WHERE deleted = 0
+        <if test="majorName != null and majorName != ''">
+            AND major_name LIKE CONCAT('%', #{majorName}, '%')
+        </if>
+        ORDER BY major_name ASC
+        LIMIT 20
+    </select>
+
+    <!--
+      ============================ 门户「招生院校与专业查询」页 ============================
+      数据源必须是本表而不是 enrollment_major_plan，两个原因（均已在库上实测）：
+        1. 计划表只到 2023-2026，本表有 2027（985 行），页面标题的年度取本表最新年度；
+        2. 页面要展示「附注」的师范/艺术标记与说明行，只有本表有 is_normal / is_art / remark，
+           计划表按「考试专业类别」建粒度，既没有这两个标记，专业名也不是国标专业名。
+      本表不展示招生计划数与学费，故这里刻意不查 normal_plan / tuition_fee 等列
+      （计划数四列已降级为 ETL 派生副本、只读，导入也不再写，见 Mapper 顶部与
+      EnrollmentMajorPlanController 说明），返回 null 比返回一个口径不一致的数诚实。
+      「就读地」列是所在城市，本表没有该列，按院校代码回落到 enrollment_school 最近一个非空年度快照。
+    -->
+    <sql id="portalFilter">
+        WHERE sm.deleted = 0
+        <if test="params.year != null">
+            AND sm.year = #{params.year}
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND sm.major_name LIKE CONCAT('%', #{params.majorName}, '%')
+        </if>
+        <if test="params.schoolName != null and params.schoolName != ''">
+            AND sm.school_name LIKE CONCAT('%', #{params.schoolName}, '%')
+        </if>
+        <if test="params.schoolType != null and params.schoolType != ''">
+            AND COALESCE(NULLIF(sm.school_type, ''),
+                         (SELECT es.school_type FROM enrollment_school es
+                           WHERE es.deleted = 0 AND es.school_code = sm.school_code
+                             AND NULLIF(es.school_type, '') IS NOT NULL
+                           ORDER BY es.year DESC LIMIT 1)) = #{params.schoolType}
+        </if>
+    </sql>
+
+    <!-- 门户页列表：Tab1 传 majorName（一行一院校），Tab2 传 schoolName（一行一专业），同一排序对两种查法都成立 -->
+    <select id="getPortalPage" resultType="com.yoao.plugin.hl.vo.enrollment.GetEnrollmentSchoolMajorPageResp">
+        SELECT
+            sm.id,
+            sm.year,
+            NULLIF(sm.school_code, '') AS schoolCode,
+            sm.school_name AS schoolName,
+            COALESCE(NULLIF(sm.school_type, ''),
+                     (SELECT es.school_type FROM enrollment_school es
+                       WHERE es.deleted = 0 AND es.school_code = sm.school_code
+                         AND NULLIF(es.school_type, '') IS NOT NULL
+                       ORDER BY es.year DESC LIMIT 1)) AS schoolType,
+            NULLIF(sm.major_code, '') AS majorCode,
+            sm.major_name AS majorName,
+            <!-- 学制脏值：2027 有 63 行是「2 年」（商丘学院 40 / 商丘工学院 23），页面统一显示「2年」 -->
+            NULLIF(replace(replace(COALESCE(sm.duration_years, ''), ' ', ''), '　', ''), '') AS durationYears,
+            sm.is_normal AS isNormal,
+            sm.is_art AS isArt,
+            (SELECT es.location FROM enrollment_school es
+              WHERE es.deleted = 0 AND es.school_code = sm.school_code
+                AND NULLIF(es.location, '') IS NOT NULL
+              ORDER BY es.year DESC LIMIT 1) AS location,
+            NULLIF(sm.study_location, '') AS studyLocation,
+            NULLIF(sm.remark, '') AS remark
+        FROM enrollment_school_major sm
+        <include refid="portalFilter"/>
+        ORDER BY
+            CASE COALESCE(NULLIF(sm.school_type, ''), '未知')
+                WHEN '公办' THEN 1
+                WHEN '民办' THEN 2
+                ELSE 3
+            END,
+            sm.school_name ASC,
+            sm.major_name ASC
+    </select>
+
+    <!-- 门户页统计：院校合计数量（公办 X 所，民办 Y 所，共 Z 所）与专业数；热度计数在 Java 侧补 -->
+    <select id="getPortalStat" resultType="com.yoao.plugin.hl.vo.enrollment.GetEnrollmentSchoolMajorStatResp">
+        SELECT
+            <!-- 年度取命中行自己的 MAX(year)，不把 params.year 直接放在 SELECT 列表里：
+                 裸整型参数会让 PG/Hologres 报 could not determine data type of parameter -->
+            MAX(t.year) AS "year",
+            COUNT(DISTINCT CASE WHEN t.school_type = '公办' THEN t.school_key END)::int AS "publicSchoolCount",
+            COUNT(DISTINCT CASE WHEN t.school_type = '民办' THEN t.school_key END)::int AS "privateSchoolCount",
+            COUNT(DISTINCT CASE WHEN t.school_type IS NULL THEN t.school_key END)::int AS "unknownSchoolCount",
+            COUNT(DISTINCT t.school_key)::int AS "totalSchoolCount",
+            COUNT(DISTINCT t.major_name)::int AS "majorCount"
+        FROM (
+            SELECT sm.year,
+                   COALESCE(NULLIF(sm.school_code, ''), sm.school_name) AS school_key,
+                   sm.major_name,
+                   COALESCE(NULLIF(sm.school_type, ''),
+                            (SELECT es.school_type FROM enrollment_school es
+                              WHERE es.deleted = 0 AND es.school_code = sm.school_code
+                                AND NULLIF(es.school_type, '') IS NOT NULL
+                              ORDER BY es.year DESC LIMIT 1)) AS school_type
+              FROM enrollment_school_major sm
+            <include refid="portalFilter"/>
+        ) t
+    </select>
+
+    <!-- 门户页可选年度：只认本表，计划表的年度集合与本页口径不一致 -->
+    <select id="getPortalYearList" resultType="java.lang.Integer">
+        SELECT DISTINCT year
+        FROM enrollment_school_major
+        WHERE deleted = 0
+          AND year IS NOT NULL
+        ORDER BY year DESC
+    </select>
+
+    <!-- 门户页自动补全：必须按年度取，否则会把「选了之后查不到结果」的院校/专业递给前端 -->
+    <select id="getPortalSchoolNameList" resultType="java.lang.String">
+        SELECT DISTINCT school_name
+        FROM enrollment_school_major
+        WHERE deleted = 0
+          AND school_name IS NOT NULL
+          AND school_name &lt;&gt; ''
+        <if test="year != null">
+            AND year = #{year}
+        </if>
+        <if test="schoolName != null and schoolName != ''">
+            AND school_name LIKE CONCAT('%', #{schoolName}, '%')
+        </if>
+        ORDER BY school_name ASC
+        LIMIT 20
+    </select>
+
+    <select id="getPortalMajorNameList" resultType="java.lang.String">
+        SELECT DISTINCT major_name
+        FROM enrollment_school_major
+        WHERE deleted = 0
+          AND major_name IS NOT NULL
+          AND major_name &lt;&gt; ''
+        <if test="year != null">
+            AND year = #{year}
+        </if>
+        <if test="majorName != null and majorName != ''">
+            AND major_name LIKE CONCAT('%', #{majorName}, '%')
+        </if>
+        ORDER BY major_name ASC
+        LIMIT 20
+    </select>
+
+    <!-- 请求未传 year 时的默认年度；不取 MAX(documents.data_year) 之类，只认本页实际有数的年度 -->
+    <select id="getLatestYear" resultType="java.lang.Integer">
+        SELECT MAX(year)
+        FROM enrollment_school_major
+        WHERE deleted = 0
+    </select>
+
+    <!-- ==================== 导入 ==================== -->
+
+    <!--
+        导入批量写入：按 (school_code, major_code, year) upsert。
+        唯一索引 uk_sm_school_major_year 已经改成表达式索引
+        (school_code, COALESCE(major_code, ''), year) WHERE deleted = 0，
+        所以 ON CONFLICT 的目标列表必须把表达式原样写出来，并带上同样的谓词才能命中。
+        计划数四列不在这里写：它们是 ETL 从 enrollment_major_plan 派生的副本，只读。
+        source_document_id / parser_version 是采集溯源列，导入不写也不覆盖，保留原有 ETL 痕迹。
+    -->
+    <insert id="upsertImportBatch">
+        INSERT INTO enrollment_school_major
+            (school_code, school_name, school_type, major_code, major_name, duration_years,
+             is_normal, is_art, tuition_fee, accommodation_fee, study_location, remark, year,
+             create_time, update_time, create_by, update_by, deleted)
+        VALUES
+        <foreach collection="list" item="it" separator=",">
+            (#{it.schoolCode}, #{it.schoolName}, #{it.schoolType}, #{it.majorCode}, #{it.majorName},
+             #{it.durationYears}, #{it.isNormal}, #{it.isArt}, #{it.tuitionFee}, #{it.accommodationFee},
+             #{it.studyLocation}, #{it.remark}, #{it.year},
+             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, #{operator}, #{operator}, 0)
+        </foreach>
+        ON CONFLICT (school_code, COALESCE(major_code, ''), year) WHERE deleted = 0
+        DO UPDATE SET
+            school_name       = EXCLUDED.school_name,
+            school_type       = EXCLUDED.school_type,
+            major_name        = EXCLUDED.major_name,
+            duration_years    = EXCLUDED.duration_years,
+            is_normal         = EXCLUDED.is_normal,
+            is_art            = EXCLUDED.is_art,
+            tuition_fee       = EXCLUDED.tuition_fee,
+            accommodation_fee = EXCLUDED.accommodation_fee,
+            study_location    = EXCLUDED.study_location,
+            remark            = EXCLUDED.remark,
+            update_by         = EXCLUDED.update_by,
+            update_time       = CURRENT_TIMESTAMP
+    </insert>
+
+    <!-- 已经存在的业务键，用来区分本次是新增还是更新；major_code 的空值与唯一索引口径保持一致 -->
+    <select id="selectKeysByYear" resultType="java.lang.String">
+        SELECT CONCAT(school_code, '|', COALESCE(major_code, ''), '|', year)
+        FROM enrollment_school_major
+        WHERE deleted = 0
+          AND year = #{year}
+    </select>
+
+    <!-- 模板底稿：优先取目标年度之前的最新年度，若目标年度就是最早的一年则退回全表最新年度 -->
+    <select id="selectTemplateRows"
+            resultType="com.yoao.plugin.hl.dto.enrollment.EnrollmentSchoolMajorImportRow">
+        SELECT
+            school_code AS schoolCode,
+            school_name AS schoolName,
+            school_type AS schoolType,
+            major_code AS majorCode,
+            major_name AS majorName,
+            duration_years AS durationYears,
+            is_normal AS isNormal,
+            is_art AS isArt,
+            tuition_fee AS tuitionFee,
+            accommodation_fee AS accommodationFee,
+            study_location AS studyLocation,
+            remark,
+            year
+        FROM enrollment_school_major
+        WHERE deleted = 0
+          AND year = COALESCE(
+                (SELECT MAX(year) FROM enrollment_school_major
+                  WHERE deleted = 0
+                  <if test="year != null">AND year &lt; #{year}</if>),
+                (SELECT MAX(year) FROM enrollment_school_major WHERE deleted = 0))
+        ORDER BY school_code, major_code
+    </select>
+
+</mapper>

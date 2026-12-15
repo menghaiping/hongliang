@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.BackgroundPushMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.BackgroundPushDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="paper_or_vote_code" property="paperOrVoteCode" />
+        <result column="versions_code" property="versionsCode" />
+        <result column="push_customer_code" property="pushCustomerCode" />
+        <result column="push_employee_code" property="pushEmployeeCode" />
+        <result column="push_type" property="pushType" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, paper_or_vote_code, versions_code, push_customer_code, push_employee_code, push_type
+    </sql>
+    <select id="getSubPushTypeInfoList" resultType="com.yoao.plugin.hl.dto.title.dto.SubPushTypeInfoDTO">
+        select tbpd.sub_type        as subType,
+               tbpd.sub_type_name   as subTypeName,
+               tbpd.background_code as backgroundCode
+        from t_background_push_dtl tbpd
+        where tbpd.deleted = 0
+          and tbpd.background_code = #{backgroundCode}
+    </select>
+    <resultMap id="backgroundPushDtlPage_Map" type="com.yoao.plugin.hl.dto.title.dto.BackgroundPushDtlPageDTO">
+        <result column="customerCode" property="customerCode"/>
+        <result column="employeeCode" property="employeeCode"/>
+        <result column="pushTime" property="pushTime"/>
+        <result column="pushType" property="pushType"/>
+        <result column="uploadLinkUrl" property="uploadLinkUrl"/>
+        <result column="uploadLinkName" property="uploadLinkName"/>
+        <result column="isSend" property="isSend"/>
+        <collection
+                property="subPushTypeInfoList"
+                javaType="java.util.List"
+                select="getSubPushTypeInfoList"
+                column="backgroundCode=backgroundCode"
+        />
+    </resultMap>
+    <select id="backgroundPushDtlPage"
+            resultMap="backgroundPushDtlPage_Map">
+        select tbp.push_customer_code as customerCode,
+               tbp.push_employee_code as employeeCode,
+               tbp.create_time         as pushTime,
+               tbp.upload_link_url    as uploadLinkUrl,
+               tbp.push_type          as pushType,
+               tbp.upload_link_name   as uploadLinkName,
+               tbp.is_send            as isSend,
+               tbp.code               as backgroundCode,
+               tbp.push_content_type  as pushContentType,
+               tbp.belong_course_info as belongCourseInfo
+        from t_background_push tbp
+        where tbp.deleted = 0
+          and tbp.paper_or_vote_code = #{params.paperOrVoteCode}
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">ASC</when>
+                <otherwise>DESC</otherwise>
+            </choose>
+        </if>
+    </select>
+
+</mapper>

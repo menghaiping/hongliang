@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.VoteMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.VoteDO">
+        <result column="id" property="id" />
+        <result column="create_time" property="createTime" />
+        <result column="update_time" property="updateTime" />
+        <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="vote_name" property="voteName" />
+        <result column="vote_versions_code" property="voteVersionsCode" />
+        <result column="status" property="status" />
+        <result column="is_again_vote" property="isAgainVote" />
+        <result column="title_show" property="titleShow" />
+        <result column="vote_result" property="voteResult" />
+        <result column="is_configuration_time" property="isConfigurationTime" />
+        <result column="starting_time" property="startingTime" />
+        <result column="deadline" property="deadline" />
+        <result column="is_configuration_user_identity" property="isConfigurationUserIdentity" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, vote_name, vote_versions_code, status, is_again_vote, title_show, vote_result, is_configuration_time, starting_time, deadline, is_configuration_user_identity
+    </sql>
+    <update id="timedUpdateVoteStatus">
+        BEGIN;
+
+        UPDATE t_vote_versions vv
+        SET status = CASE
+        WHEN (vv.status = '117030551285248888815624' AND (vv.starting_time IS NULL OR vv.deadline IS NULL OR (NOW() BETWEEN vv.starting_time AND vv.deadline))) THEN '117289939654598888084260'
+        WHEN (vv.status = '117289939654598888084260' AND (vv.deadline &lt;= NOW() OR NOW() &lt;= vv.starting_time)) THEN '117030551285248888815624'
+        ELSE vv.status
+        END
+        FROM t_vote v
+        WHERE v.vote_versions_code = vv.code
+        AND (v.status = '117030551285248888815624' OR vv.status = '117289939654598888084260');
+
+        UPDATE t_vote
+        SET status = CASE
+        WHEN (status = '117030551285248888815624' AND (starting_time IS NULL OR deadline IS NULL OR (NOW() BETWEEN starting_time AND deadline))) THEN '117289939654598888084260'
+        WHEN (status = '117289939654598888084260' AND (deadline &lt;= NOW() OR NOW() &lt;= starting_time)) THEN '117030551285248888815624'
+        ELSE status
+        END
+        WHERE status IN ('117030551285248888815624', '117289939654598888084260');
+
+        COMMIT;
+    </update>
+    <select id="votePage" resultType="com.yoao.plugin.hl.dto.title.dto.VotePageDTO">
+        select v.code       as voteCode,
+               v.vote_versions_code as voteVersionsCode,
+               v.vote_name  as voteName,
+               v.status,
+               v.starting_time as startingTime,
+               v.deadline,
+               v.create_time as gmtcreate,
+               v.update_time as gmtModified,
+               COALESCE(vc.answerNum, 0) AS answerNum
+        from t_vote v
+        left join (select paper_versions_code, count(1) as answerNum
+        from t_paper_customer
+        where deleted = 0
+        GROUP BY paper_versions_code) vc on vc.paper_versions_code = v.vote_versions_code
+        where v.deleted = 0
+        <if test="params.voteCode !=null and params.voteCode != ''">
+            and  v.code = #{params.voteCode}
+        </if>
+        <if test="params.excludeCodes != null and params.excludeCodes != ''">
+            --          课中作业使用
+            AND v.code NOT IN
+            <foreach collection="params.excludeCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.voteName != null and params.voteName != ''">
+            AND v.vote_name LIKE CONCAT('%',#{params.voteName},'%')
+        </if>
+        <if test="params.statusList != null and params.statusList != ''">
+            AND v.status IN
+            <foreach collection="params.statusList" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.gmtModifiedBegin != null">
+            AND v.update_time &gt;= #{params.gmtModifiedBegin}
+        </if>
+        <if test="params.gmtModifiedEnd != null">
+            AND v.update_time &lt;= #{params.gmtModifiedEnd}
+        </if>
+        <if test="params.answerNumBegin != null">
+            AND COALESCE(vc.answerNum, 0) &gt;= #{params.answerNumBegin}
+        </if>
+        <if test="params.answerNumEnd != null">
+            AND COALESCE(vc.answerNum, 0) &lt;= #{params.answerNumEnd}
+        </if>
+        <if test="params.gmtCreateBegin != null">
+            AND v.create_time &gt;= #{params.gmtCreateBegin}
+        </if>
+        <if test="params.gmtCreateEnd != null">
+            AND v.create_time &lt;= #{params.gmtCreateEnd}
+        </if>
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">ASC</when>
+                <otherwise>DESC</otherwise>
+            </choose>
+        </if>
+    </select>
+    <select id="getRelevanceVoteInfo"
+            resultType="com.yoao.plugin.hl.dto.title.dto.RelevancePaperOrVoteInfoDTO">
+        select vv.vote_code as code,
+               vv.code as versionsCode,
+               vv.vote_name as name,
+               vv.status,
+               pd.titleNum,
+            COALESCE(pc.answerNum, 0) as answerNum
+        from t_vote_versions vv
+        left join (select paper_versions_code, count(1) as titleNum
+            from t_paper_dtl
+            where deleted = 0
+            group by paper_versions_code) pd on pd.paper_versions_code = vv.code
+        left join (
+            select paper_code ,count(distinct customer_code) as answerNum
+            from t_paper_customer
+            where deleted = 0
+            and entrance_code =#{params.lessonCode}
+        <if test="params.customerCodes != null and params.customerCodes != '' and params.customerCodes.size()!=0">
+            AND customer_code IN
+            <foreach collection="params.customerCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+            group by paper_code
+        )pc on pc.paper_code = vv.vote_code
+        where vv.deleted = 0
+        <if test="params.voteVersionsCodes != null and params.voteVersionsCodes != ''">
+            AND vv.code IN
+            <foreach collection="params.voteVersionsCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+    </select>
+
+
+</mapper>

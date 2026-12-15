@@ -1,0 +1,11 @@
+{
+  "id": "hl",
+  "name": "宏亮",
+  "version": "1.0.0",
+  "mainClass": "com.yoao.plugin.hl.HLPlugin",
+  "autoConfiguration": "com.yoao.plugin.hl.HLPluginAutoConfiguration",
+  "dependsOn": [],
+  "system": ["hl-service"],
+  "order": 2,
+  "enabled": true
+}

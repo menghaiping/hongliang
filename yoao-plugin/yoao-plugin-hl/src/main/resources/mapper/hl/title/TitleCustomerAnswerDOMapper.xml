@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.TitleCustomerAnswerMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.TitleCustomerAnswerDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="title_answer_code" property="titleAnswerCode" />
+        <result column="answer" property="answer" />
+        <result column="title_code" property="titleCode" />
+        <result column="customer_code" property="customerCode" />
+        <result column="customer_user_id" property="customerUserId" />
+        <result column="paper_code" property="paperCode" />
+        <result column="title_versions_code" property="titleVersionsCode" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, title_answer_code, answer, title_code, customer_code, customer_user_id
+    </sql>
+
+</mapper>

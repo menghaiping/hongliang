@@ -1,0 +1,659 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.title.PaperCustomerMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.title.PaperCustomerDO">
+    <result column="id" property="id" />
+    <result column="create_time" property="createTime" />
+    <result column="update_time" property="updateTime" />
+    <result column="deleted" property="deleted" />
+        <result column="create_by" property="createBy" />
+        <result column="update_by" property="updateBy" />
+        <result column="code" property="code" />
+        <result column="paper_code" property="paperCode" />
+        <result column="customer_code" property="customerCode" />
+        <result column="customer_user_id" property="customerUserId" />
+        <result column="score" property="score" />
+        <result column="source" property="source" />
+        <result column="submit_time" property="submitTime" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id,
+        create_time,
+        update_time,
+        deleted,
+        create_by, update_by, code, paper_code, customer_code, customer_user_id, score, source
+    </sql>
+    <select id="checkAnswerGrade" resultType="com.yoao.plugin.hl.dto.title.dto.CheckAnswerGradeDTO">
+        select pc.code as paperCustomerCode,
+        pc.customer_code as customerCode,
+        pc.score,
+        pc.submit_time as submitTime,
+        pc.source,
+        pc.create_time as beginAnswerTime,
+        pc.paper_code as paperCode,
+        pc.use_time  as useTime,
+        pc.entrance_source as entranceSource,
+        pc.entrance_code as entranceCode,
+        pc.paper_versions_code as paperVersionsCode,
+        pc.share_customer_code as shareCustomerCode,
+        pc.share_customer_user_id as shareCustomerUserId,
+        pv.title_template_url as titleTemplateUrl,
+        pv.title_template_name as titleTemplateName,
+        pv.choose_title_type as chooseTitleType,
+        case
+            when pv.choose_title_type = '117811528269778888327675' then
+                (select coalesce(sum(pcr.score), 0) from t_paper_dtl_customer_random pcr where pcr.paper_customer_code = pc.code)
+            else
+                (select coalesce(sum(pd.score), 0) from t_paper_dtl pd where pd.paper_versions_code = pc.paper_versions_code)
+            end as totalScore,
+        case
+            when pv.choose_title_type = '117811528269778888327675' then
+                (select count(*) from t_paper_dtl_customer_random pcr where pcr.paper_customer_code = pc.code)
+            else
+                (select count(*) from t_paper_dtl pd where pd.paper_versions_code = pc.paper_versions_code)
+            end as titleCount
+        from t_paper_customer pc
+        join t_paper_versions pv on pv.code = pc.paper_versions_code and pv.deleted = 0
+        where pc.deleted = 0
+        <if test="params.paperCode !=null and params.paperCode != ''">
+            and pc.paper_code = #{params.paperCode}
+        </if>
+        <include refid="checkWhereSql"/>
+        ORDER  BY pc.submit_time DESC
+    </select>
+
+    <sql id="checkWhereSql">
+        <if test="params.customerCode !=null and params.customerCode != ''">
+            and pc.customer_code = #{params.customerCode}
+        </if>
+        <if test="params.entranceCode !=null and params.entranceCode != ''">
+            and pc.entrance_code = #{params.entranceCode}
+        </if>
+        <if test="params.submitTimeStart!=null">
+            and pc.submit_time &gt;=#{params.submitTimeStart}
+        </if>
+        <if test="params.submitTimeEnd!=null ">
+            and pc.submit_time &lt;=#{params.submitTimeEnd}
+        </if>
+    </sql>
+    <select id="getAnswerPaperDetail" resultType="com.yoao.plugin.hl.dto.title.dto.AnswerPaperDetailDTO">
+        select
+            pca.title_code as titleCode,
+            pca.title_versions_code as titleVersionsCode,
+            pv.score,
+            pv.paper_code as paperCode,
+            pv.code as paperVersionsCode,
+            pv.is_answer_show_score as isAnswerShowScore,
+            pv.choose_title_type as chooseTitleType,
+            pc.score as customerScore,
+            pc.use_time as useTime,
+            pc.submit_time as submitTime,
+            pc.create_time as beginAnswerTime,
+            pc.customer_code as customerCode,
+            pd.score as titleScore,
+            pd.exchange_code as exchangeCode,
+            pc.comment_customer_code as commentCustomerCode,
+            pca.comment,
+            pc.entrance_code as entranceCode,
+            pc.comment_time as commentTime,
+            pc.comment_identity_name as commentIdentityName
+        from t_paper_customer_answer pca
+                 left join t_paper_versions pv on pv.code = pca.paper_versions_code
+                 left join t_paper_customer pc on pc.code =pca.paper_customer_code
+                 LEFT JOIN t_paper_dtl pd ON pd.paper_versions_code = pca.paper_versions_code
+            and pd.title_versions_code  = pca.title_versions_code and pd.deleted = 0
+        where pca.deleted = 0
+          and CASE
+                  WHEN pv.choose_title_type = '117811528269778888327675' THEN
+                      EXISTS (
+                          SELECT 1 FROM t_paper_dtl_customer_random
+                          WHERE deleted = 0
+                            AND pca.title_versions_code = title_versions_code
+                            AND pca.paper_customer_code = paper_customer_code
+                      )
+                  ELSE TRUE
+            END
+          and pca.paper_customer_code =#{params.paperCustomerCode}
+        order by pd.sort
+    </select>
+    <select id="exportAnswerGrade" resultType="com.yoao.plugin.hl.dto.title.dto.ExportAnswerGradeDTO">
+        select pc.code as paperCustomerCode,
+        pc.customer_code as customerCode,
+        ROUND(pc.score/100.00, 2) as score,
+        pc.submit_time as submitTime,
+        pc.source,
+        pc.use_time as useTime,
+        pc.create_time as beginAnswerTime,
+        pc.paper_code as paperCode,
+        pc.entrance_code as entranceCode,
+        pc.entrance_source as entranceSource,
+        pc.paper_versions_code as paperVersionsCode,
+        pc.share_customer_code as shareCustomerCode,
+        pv.choose_title_type as chooseTitleType,
+        case
+            when pv.choose_title_type = '117811528269778888327675' then
+                ROUND((select coalesce(sum(pcr.score), 0) from t_paper_dtl_customer_random pcr where pcr.paper_customer_code = pc.code)/100.00, 2)
+            else
+                ROUND((select coalesce(sum(pd.score), 0) from t_paper_dtl pd where pd.paper_versions_code = pc.paper_versions_code)/100.00, 2)
+            end as totalScore,
+        case
+            when pv.choose_title_type = '117811528269778888327675' then
+            (select count(*) from t_paper_dtl_customer_random pcr where pcr.paper_customer_code = pc.code)
+            else
+            (select count(*) from t_paper_dtl pd where pd.paper_versions_code = pc.paper_versions_code)
+            end as titleCount
+        from t_paper_customer pc
+        join t_paper_versions pv on pv.code = pc.paper_versions_code and pv.deleted = 0
+        where pc.deleted = 0
+        <if test="params.paperCode !=null and params.paperCode != ''">
+            and pc.paper_code = #{params.paperCode}
+        </if>
+        <include refid="checkWhereSql"/>
+        ORDER  BY pc.submit_time DESC
+    </select>
+    <select id="checkVoteAnswerData" resultType="com.yoao.plugin.hl.dto.title.dto.CheckVoteAnswerDataDTO">
+        select pc.code as paperCustomerCode,
+        pc.customer_code as customerCode,
+        pc.submit_time   as submitTime,
+        pc.source,
+        pc.create_time    as beginAnswerTime,
+        pc.paper_code    as paperCode,
+        pc.use_time      as useTime,
+        pc.entrance_source as entranceSource,
+        pc.entrance_code as entranceCode,
+        pc.paper_versions_code as paperVersionsCode,
+        pc.share_customer_code as shareCustomerCode,
+        pc.share_customer_user_id as shareCustomerUserId
+        from t_paper_customer pc
+        where pc.deleted = 0
+        <if test="params.voteCode !=null and params.voteCode != ''">
+            and pc.paper_code = #{params.voteCode}
+        </if>
+        <if test="params.voteVersionsCode !=null and params.voteVersionsCode != ''">
+            and pc.paper_versions_code = #{params.voteVersionsCode}
+        </if>
+        <include refid="checkWhereSql"/>
+        ORDER  BY pc.create_time  DESC, pc.customer_code
+    </select>
+    <select id="checkVoteQuestionData"
+            resultType="com.yoao.plugin.hl.dto.title.dto.CheckVoteQuestionDataDTO">
+        select pc.code as paperCustomerCode,
+               pc.customer_code as customerCode,
+               pc.submit_time   as submitTime,
+               tca.answer,
+               tca.flow_img as flowImg,
+               tca.flow_text as flowText,
+               tca.customer_excel_url as customerExcelUrl,
+--                tca.annex_url as annexUrl,
+               tca.title_code as titleCode
+        from t_paper_customer pc
+                 left join (
+            select paper_customer_code,answer,flow_img,flow_text,customer_excel_url,title_code
+            from t_title_customer_answer
+            where deleted = 0
+              and paper_versions_code =#{params.voteVersionsCode}
+              and title_versions_code =#{params.titleVersionsCode}
+        <if test="params.answerSort !=null and params.answerSort != ''">
+            and answer_sort = #{params.answerSort}
+        </if>
+        )tca on pc.code = tca.paper_customer_code
+        where pc.deleted = 0
+          and pc.paper_versions_code = #{params.voteVersionsCode}
+        <if test="params.paperOrVote != null and params.paperOrVote != '' and params.paperOrVote == 'vote'">
+            and tca.answer is NOT NULL and TRIM(tca.answer) != ''
+        </if>
+        <if test="params.customerCodes != null and params.customerCodes != ''">
+            AND pc.customer_code IN
+            <foreach collection="params.customerCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.answer != null and params.answer != ''">
+            and tca.answer like concat('%',#{params.answer},'%')
+        </if>
+        ORDER  BY pc.create_time  DESC
+    </select>
+    <select id="voteRecord" resultType="com.yoao.plugin.hl.dto.title.dto.VoteRecordDTO">
+        select
+            pc.code as paperCustomerCode,
+            pc.paper_code as voteCode ,
+            pc.paper_versions_code as voteVersionsCode,
+            pc.submit_time as submitTime,
+            pc.entrance_code as entranceCode,
+            pc.entrance_source as entranceSource,
+            vv.vote_name as voteName,
+            '1' as voteType
+        from t_paper_customer pc
+                 left join t_vote_versions vv on pc.paper_versions_code = vv.code and vv.deleted = 0
+        where customer_code = #{params.customerCode}
+            and pc.deleted = 0
+        and vv.vote_code like 'WJ%'
+
+        union all
+
+        select
+            svc.code as paperCustomerCode,
+            svc.survey_vote_code as voteCode ,
+            svc.survey_vote_versions_code as voteVersionsCode,
+            svc.submit_time as submitTime,
+            svc.entrance_code as entranceCode,
+            svc.entrance_source as entranceSource,
+            svv.vote_name as voteName,
+            '2' as voteType
+        from t_survey_vote_customer svc
+                 INNER join t_survey_vote_versions svv on svc.survey_vote_versions_code = svv.code and svv.deleted = 0
+        where customer_code =  #{params.customerCode}
+          and svc.deleted = 0
+
+        ORDER  BY submitTime  DESC
+    </select>
+    <select id="getCheckVoteAnswerData"
+            resultType="com.yoao.plugin.hl.dto.title.dto.CheckVoteAnswerDataDTO">
+        select pc.code as paperCustomerCode,
+        pc.customer_code as customerCode,
+        pc.submit_time   as submitTime,
+        pc.source,
+        pc.create_time    as beginAnswerTime,
+        pc.paper_code    as paperCode,
+        pc.use_time      as useTime,
+        pc.entrance_source as entranceSource,
+        pc.entrance_code as entranceCode,
+        pc.paper_versions_code as paperVersionsCode,
+        pc.share_customer_code as shareCustomerCode,
+        pc.share_customer_user_id as shareCustomerUserId
+        from t_paper_customer pc
+        where pc.deleted = 0
+        <if test="params.voteCode !=null and params.voteCode != ''">
+            and pc.paper_code = #{params.voteCode}
+        </if>
+        <if test="params.voteVersionsCode !=null and params.voteVersionsCode != ''">
+            and pc.paper_versions_code = #{params.voteVersionsCode}
+        </if>
+        <include refid="checkWhereSql"/>
+        ORDER  BY pc.create_time  DESC, pc.customer_code
+    </select>
+    <select id="testRecord" resultType="com.yoao.plugin.hl.dto.title.dto.TestRecordDTO">
+        select pc.paper_code          as paperCode,
+               pc.code                as paperCustomerCode,
+               pc.paper_versions_code as paperVersionsCode,
+               pc.submit_time         as submitTime,
+               pc.entrance_code       as entranceCode,
+               pc.entrance_source     as entranceSource,
+               pc.score,
+               coalesce(pv.paper_name,pvs.vote_name)          as paperName,
+               case
+                   when pv.choose_title_type = '117811528269778888327675' then coalesce(pd_random.titleNum, 0)
+                   else coalesce(pd_fixed.titleNum, 0)
+                   end as titleNum
+        from t_paper_customer pc
+                 left join t_paper_versions pv on pc.paper_versions_code = pv.code and pv.deleted = 0
+                 left join t_vote_versions pvs on pc.paper_versions_code = pvs.code and pvs.deleted = 0
+                 left join t_paper_push_his tpph on tpph.paper_versions_code = pv.code and tpph.deleted = 0
+                 left join (select count(1) as titleNum, paper_versions_code
+                            from t_paper_dtl
+                            where deleted = 0
+                            GROUP BY paper_versions_code) pd_fixed on pd_fixed.paper_versions_code = pc.paper_versions_code
+                 left join (
+                            select count(1) as titleNum, paper_customer_code
+                            from t_paper_dtl_customer_random
+                            where deleted = 0
+                            group by paper_customer_code
+                            ) pd_random on pd_random.paper_customer_code = pc.code
+          where customer_code = #{params.customerCode}
+          and pc.deleted = 0
+        <if test="params.lessonCodeList != null and params.lessonCodeList.size() > 0">
+          AND NOT EXISTS (
+            SELECT
+                1
+            FROM
+                t_paper_push_his tpph
+            WHERE
+                tpph.paper_versions_code = pc.paper_versions_code
+            and tpph.relation_code = pc.entrance_code
+              AND tpph.deleted = 0
+              AND tpph.relation_code IN
+            <foreach collection="params.lessonCodeList" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        )
+        </if>
+
+        union all
+
+        select svc.survey_vote_code as paperCode,
+        svc.code as paperCustomerCode,
+        svc.survey_vote_versions_code as paperVersionsCode,
+        svc.submit_time as submitTime,
+        svc.entrance_code as entranceCode,
+        svc.entrance_source as entranceSource,
+        svc.score,
+        svv.vote_name as paperName,
+        pd.titleNum
+        from t_survey_vote_customer svc
+        left join t_survey_vote_versions svv on svc.survey_vote_versions_code = svv.code and svv.deleted = 0
+        left join (
+        select count(1) as titleNum, survey_vote_versions_code
+        from t_survey_vote_dtl
+        where deleted = 0
+        group by survey_vote_versions_code
+        ) pd on svc.survey_vote_versions_code = pd.survey_vote_versions_code
+        where svc.customer_code = #{params.customerCode}
+        and svc.deleted = 0
+          and svc.is_submit = 'yes_no_yes'
+        <if test="params.lessonCodeList != null and params.lessonCodeList.size() > 0">
+            and not exists (
+            select 1
+            from t_paper_push_his tpph
+            where tpph.paper_versions_code = svc.survey_vote_versions_code
+            and tpph.relation_code = svc.entrance_code
+            and tpph.deleted = 0
+            and tpph.relation_code in
+            <foreach collection="params.lessonCodeList" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+            )
+        </if>
+
+        order by submitTime desc
+    </select>
+    <select id="personalRankingList" resultType="com.yoao.plugin.hl.dto.title.dto.PersonalRankingListDTO">
+        select
+        pc.submit_time as submitTime,
+        pc.customer_code as customerCode
+        from t_paper_customer pc
+        where pc.deleted = 0
+        and pc.entrance_code = #{params.offlineLessonCode}
+        and pc.paper_versions_code = #{params.versionsCode}
+        union all
+        select
+        svc.submit_time as submitTime,
+        svc.customer_code as customerCode
+        from t_survey_vote_customer svc
+        where svc.deleted = 0
+        and svc.is_submit = 'yes_no_yes'
+        and svc.entrance_code = #{params.offlineLessonCode}
+        and svc.survey_vote_versions_code = #{params.versionsCode}
+        <if test="params.orderByColumn != null">
+            ORDER BY ${params.orderByColumn}
+            <choose>
+                <when test="params.sort">ASC</when>
+                <otherwise>ASC</otherwise>
+            </choose>
+        </if>
+    </select>
+    <select id="checkCustomerAnswered"
+            resultType="com.yoao.plugin.hl.dto.title.dto.CheckCustomerAnsweredDTO">
+        select pc.code        as paperCustomerCode,
+               pc.submit_time as submitTime,
+               pc.score,
+               1              as paperOrVoteType,
+               pv.paper_code  as paperOrVoteCode,
+               pv.paper_name  as paperName,
+               pv.code        as versionsCode,
+               pv.is_answer_show_score as isAnswerShowScore,
+               pc.comment_customer_code as commentCustomerCode,
+               pc.comment_identity_name as commentIdentityName,
+               case when pc.is_excellent = 'yes_no_yes'then 'yes_no_yes' else 'yes_no_no' end as isExcellent
+        from t_paper_customer pc
+                 join t_paper_versions pv on pc.paper_versions_code = pv.code
+        where pc.deleted = 0
+        <if test="params.versionsCodes != null and params.versionsCodes != ''">
+            AND pc.paper_versions_code IN
+            <foreach collection="params.versionsCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.customerCode !=null and params.customerCode != ''">
+            and pc.customer_code = #{params.customerCode}
+        </if>
+        <if test="params.entranceCode !=null and params.entranceCode != ''">
+            and pc.entrance_code = #{params.entranceCode}
+        </if>
+        union all
+        select pc.code        as paperCustomerCode,
+               pc.submit_time as submitTime,
+               pc.score,
+               2              as paperOrVoteType,
+               vv.vote_code   as paperOrVoteCode,
+               vv.vote_name   as paperName,
+               vv.code        as versionsCode,
+               null           as isAnswerShowScore,
+        pc.comment_customer_code as commentCustomerCode,
+        pc.comment_identity_name as commentIdentityName,
+        case when pc.is_excellent = 'yes_no_yes'then 'yes_no_yes' else 'yes_no_no' end as isExcellent
+        from t_paper_customer pc
+                 join t_vote_versions vv on pc.paper_versions_code = vv.code
+        where pc.deleted = 0
+        <if test="params.versionsCodes != null and params.versionsCodes != ''">
+            AND pc.paper_versions_code IN
+            <foreach collection="params.versionsCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.customerCode !=null and params.customerCode != ''">
+            and pc.customer_code = #{params.customerCode}
+        </if>
+        <if test="params.entranceCode !=null and params.entranceCode != ''">
+            and pc.entrance_code = #{params.entranceCode}
+        </if>
+        union all
+        select svc.code        as paperCustomerCode,
+        svc.submit_time as submitTime,
+        svc.score,
+        3              as paperOrVoteType,
+        svv.survey_vote_code   as paperOrVoteCode,
+        svv.vote_name   as paperName,
+        svv.code        as versionsCode,
+        null           as isAnswerShowScore,
+        null as commentCustomerCode,
+        null as commentIdentityName,
+        null  as isExcellent
+        from t_survey_vote_customer svc
+        join t_survey_vote_versions svv on svc.survey_vote_versions_code = svv.code
+        where svc.deleted = 0
+        <if test="params.versionsCodes != null and params.versionsCodes != ''">
+            AND svc.survey_vote_versions_code IN
+            <foreach collection="params.versionsCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        <if test="params.customerCode !=null and params.customerCode != ''">
+            and svc.customer_code = #{params.customerCode}
+        </if>
+        <if test="params.entranceCode !=null and params.entranceCode != ''">
+            and svc.entrance_code = #{params.entranceCode}
+        </if>
+        ORDER BY submitTime DESC
+    </select>
+    <select id="groupRankingList" resultType="com.yoao.plugin.hl.dto.title.dto.GroupRankingListDTO">
+    select t1.customer_code as customerCode,
+           t1.submit_time as submitTime,
+           t1.paper_code  as paperOrVoteCode,
+           t1.paper_versions_code as versionsCode
+    from t_paper_customer t1
+    where t1.deleted = 0
+      and t1.entrance_code = #{offlineLessonCode}
+      and t1.paper_versions_code = #{versionsCode}
+      and t1.submit_time is not null
+    <if test="customerCodes != null and customerCodes.size() > 0">
+        and t1.customer_code in
+        <foreach collection="customerCodes" item="item" index="index" separator="," open="(" close=")">
+            #{item}
+        </foreach>
+    </if>
+    union all
+    select t2.customer_code as customerCode,
+           t2.submit_time as submitTime,
+           t2.survey_vote_code   as paperOrVoteCode,
+           t2.survey_vote_versions_code as versionsCode
+    from t_survey_vote_customer t2
+    where t2.deleted = 0
+      and t2.entrance_code = #{offlineLessonCode}
+      and t2.survey_vote_versions_code = #{versionsCode}
+      and t2.is_submit = 'yes_no_yes'
+    <if test="customerCodes != null and customerCodes.size() > 0">
+        and t2.customer_code in
+        <foreach collection="customerCodes" item="item" index="index" separator="," open="(" close=")">
+            #{item}
+        </foreach>
+    </if>
+    </select>
+    <select id="customerTest" resultType="com.yoao.plugin.hl.dto.title.dto.CustomerTestDTO">
+        select
+            pc.customer_code as customerCode,
+            pc.code        as paperCustomerCode,
+            pc.submit_time as submitTime,
+            pc.entrance_source as entranceSource,
+            pc.entrance_code as entranceCode,
+            pc.paper_versions_code as paperVersionsCode,
+            case when pv.id is not null then pv.paper_name else vv.vote_name end as paperName,
+            case when pv.id is not null then 1 else 2 end as paperOrVoteType
+            from t_paper_customer pc
+            left join t_paper_versions pv on pc.paper_versions_code = pv.code and pv.deleted = 0
+            left join t_vote_versions vv on pc.paper_versions_code = vv.code and vv.deleted = 0
+        where pc.deleted = 0
+        <if test="customerCodes != null and customerCodes.size() > 0">
+            and pc.customer_code in
+            <foreach collection="customerCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+        union all
+        select
+            svc.customer_code as customerCode,
+            svc.code        as paperCustomerCode,
+            svc.submit_time as submitTime,
+            svc.entrance_source as entranceSource,
+            svc.entrance_code as entranceCode,
+            svc.survey_vote_versions_code as paperVersionsCode,
+            svv.vote_name   as paperName,
+            3              as paperOrVoteType
+            from t_survey_vote_customer svc
+            INNER JOIN t_survey_vote_versions svv on svc.survey_vote_versions_code = svv.code and svv.deleted = 0
+        where svc.deleted = 0
+          and svc.is_submit = 'yes_no_yes'
+        <if test="customerCodes != null and customerCodes.size() > 0">
+            and svc.customer_code in
+            <foreach collection="customerCodes" item="item" index="index" separator="," open="(" close=")">
+                #{item}
+            </foreach>
+        </if>
+    </select>
+    <select id="countSubmittedTestByCustomer" resultType="java.lang.Integer">
+        select
+            coalesce((select count(1)
+                      from t_paper_customer pc
+                      where pc.deleted = 0
+                        and pc.customer_code = #{customerCode}
+                        and pc.submit_time is not null), 0)
+                +
+            coalesce((select count(1)
+                      from t_survey_vote_customer svc
+                      where svc.deleted = 0
+                        and svc.customer_code = #{customerCode}
+                        and svc.is_submit = 'yes_no_yes'), 0)
+    </select>
+    <select id="uaMyEvaluationList" resultType="com.yoao.plugin.hl.dto.title.dto.UaMyEvaluationDTO">
+        select
+        '1' as type,
+        pc.code as paperCustomerCode,
+        pc.paper_code as paperOrVoteCode,
+        pc.paper_versions_code as versionsCode,
+        pv.paper_name as name,
+        case
+        when pv.choose_title_type = '117811528269778888327675' then coalesce(pd_random_score.totalScore, 0)
+        else pv.score
+        end as fullScore,
+        case
+        when pv.choose_title_type = '117811528269778888327675' then coalesce(pd_random.titleNum, 0)
+        else coalesce(pd_fixed.titleNum, 0)
+        end as titleNum,
+        pc.use_time as useTime,
+        pc.submit_time as submitTime,
+        cast(pc.score as varchar) as score,
+        pv.belong_group as belongGroup
+        from t_paper_customer pc
+        left join t_paper_versions pv on pv.code = pc.paper_versions_code and pv.deleted = 0
+        left join (
+        select count(1) as titleNum, paper_versions_code
+        from t_paper_dtl
+        where deleted = 0
+        group by paper_versions_code
+        ) pd_fixed on pd_fixed.paper_versions_code = pc.paper_versions_code
+        left join (
+        select count(1) as titleNum, paper_customer_code
+        from t_paper_dtl_customer_random
+        where deleted = 0
+        group by paper_customer_code
+        ) pd_random on pd_random.paper_customer_code = pc.code
+        left join (
+        select coalesce(sum(score), 0) as totalScore, paper_customer_code
+        from t_paper_dtl_customer_random
+        where deleted = 0
+        group by paper_customer_code
+        ) pd_random_score on pd_random_score.paper_customer_code = pc.code
+        where pc.deleted = 0
+        and pc.submit_time is not null
+        and pc.customer_code = #{params.customerCode}
+        <if test="params.belongGroup != null and params.belongGroup != ''">
+            and pv.belong_group = #{params.belongGroup}
+        </if>
+        <if test="params.paperOrSurveyVoteName != null and params.paperOrSurveyVoteName != ''">
+            and pv.paper_name like concat('%', #{params.paperOrSurveyVoteName}, '%')
+        </if>
+        <if test="params.belongGroup == null or params.belongGroup == ''">
+            union all
+            select
+            '2' as type,
+            svc.code as paperCustomerCode,
+            svc.survey_vote_code as paperOrVoteCode,
+            svc.survey_vote_versions_code as versionsCode,
+            svv.vote_name as name,
+            null as fullScore,
+            coalesce(svm.num1, 0) + coalesce(svd.num2, 0) as titleNum,
+            svc.user_time as useTime,
+            svc.submit_time as submitTime,
+            null as score,
+            null as belongGroup
+            from t_survey_vote_customer svc
+            left join t_survey_vote_versions svv on svv.code = svc.survey_vote_versions_code and svv.deleted = 0
+            left join (
+            select count(1) as num1, survey_vote_versions_code
+            from t_survey_vote_matrix
+            where deleted = 0
+            group by survey_vote_versions_code
+            ) svm on svm.survey_vote_versions_code = svc.survey_vote_versions_code
+            left join (
+            select count(1) as num2, survey_vote_versions_code
+            from t_survey_vote_dtl
+            where deleted = 0
+            and belong_matrix_code is null
+            group by survey_vote_versions_code
+            ) svd on svd.survey_vote_versions_code = svc.survey_vote_versions_code
+            where svc.deleted = 0
+            and svc.is_submit = 'yes_no_yes'
+            and svc.customer_code = #{params.customerCode}
+            <if test="params.paperOrSurveyVoteName != null and params.paperOrSurveyVoteName != ''">
+                and svv.vote_name like concat('%', #{params.paperOrSurveyVoteName}, '%')
+            </if>
+        </if>
+        order by submitTime desc
+    </select>
+    <select id="uaSubjectStatistics" resultType="com.yoao.plugin.hl.dto.title.dto.UaSubjectStatisticsDTO">
+        select count(1) as answerCount,
+        coalesce(round(avg(pc.score), 1), 0) as avgScore
+        from t_paper_customer pc
+        left join t_paper_versions pv on pv.code = pc.paper_versions_code and pv.deleted = 0
+        where pc.deleted = 0
+        and pc.submit_time is not null
+        and pv.belong_group = #{params.belongGroup}
+        <if test="params.paperOrSurveyVoteName != null and params.paperOrSurveyVoteName != ''">
+            and pv.paper_name like concat('%', #{params.paperOrSurveyVoteName}, '%')
+        </if>
+    </select>
+
+</mapper>

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.onlineStudy.CustomerOnlineStudyLogMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.onlineStudy.CustomerOnlineStudyLogEntity">
+        <result column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="equity_customer_user_id" property="equityCustomerUserId"/>
+        <result column="equity_customer_code" property="equityCustomerCode"/>
+        <result column="online_study_code" property="onlineStudyCode"/>
+        <result column="operation_type" property="operationType"/>
+        <result column="remark" property="remark"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id, code, equity_customer_user_id, equity_customer_code, online_study_code, operation_type, remark,
+        create_by, update_by, create_time, update_time, deleted
+    </sql>
+
+    <!-- 手动操作线上课程权限列表 -->
+    <select id="getManualOperationPage" resultType="com.yoao.plugin.hl.vo.onlineStudy.GetCustomerOnlineStudyLogPageDTO">
+        SELECT
+            l.code              AS code,
+            cc.name             AS customerName,
+            cc.phone            AS customerPhone,
+            os.title            AS onlineStudyTitle,
+            l.online_study_code AS onlineStudyCode,
+            l.operation_type    AS operationType,
+            l.create_time       AS createTime,
+            l.create_by         AS createBy,
+            l.remark            AS remark
+        FROM t_customer_online_study_log l
+        LEFT JOIN crm_customer cc ON cc.code = l.equity_customer_code AND cc.deleted = 0
+        LEFT JOIN t_online_study os ON os.code = l.online_study_code AND os.deleted = 0
+        WHERE l.deleted = 0
+        <if test="params.code != null and params.code != ''">
+            AND l.code LIKE CONCAT('%', #{params.code}, '%')
+        </if>
+        <if test="params.operationType != null and params.operationType != ''">
+            AND l.operation_type = #{params.operationType}
+        </if>
+        <if test="params.equityCustomerCode != null and params.equityCustomerCode != ''">
+            AND l.equity_customer_code = #{params.equityCustomerCode}
+        </if>
+        <if test="params.customerName != null and params.customerName != ''">
+            AND cc.name LIKE CONCAT('%', #{params.customerName}, '%')
+        </if>
+        <if test="params.onlineStudyCode != null and params.onlineStudyCode != ''">
+            AND l.online_study_code = #{params.onlineStudyCode}
+        </if>
+        <if test="params.customerPhone != null and params.customerPhone != ''">
+            AND cc.phone LIKE CONCAT('%', #{params.customerPhone}, '%')
+        </if>
+        <if test="params.onlineStudyTitle != null and params.onlineStudyTitle != ''">
+            AND os.title LIKE CONCAT('%', #{params.onlineStudyTitle}, '%')
+        </if>
+        ORDER BY l.create_time DESC
+    </select>
+
+</mapper>

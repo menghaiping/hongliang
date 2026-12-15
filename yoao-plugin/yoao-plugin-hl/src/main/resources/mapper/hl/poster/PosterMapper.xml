@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.poster.PosterMapper">
+
+    <select id="selectUserInfoForPoster" resultType="com.yoao.plugin.hl.vo.poster.PosterMobileUserView">
+        select
+            cc.name,
+            cc.head_img
+        from
+            crm_customer cc
+        where
+            cc.deleted = 0
+            and cc.id= #{userId}
+    </select>
+</mapper>

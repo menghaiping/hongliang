@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentSchoolMapper">
+
+    <!-- 分页查询招生院校列表 -->
+    <select id="getSchoolPage" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentSchoolEntity">
+        SELECT
+            id,
+            school_code AS schoolCode,
+            school_name AS schoolName,
+            school_type AS schoolType,
+            location,
+            website,
+            year
+        FROM enrollment_school
+        WHERE deleted = 0
+        <if test="params.schoolName != null and params.schoolName != ''">
+            AND school_name LIKE CONCAT('%', #{params.schoolName}, '%')
+        </if>
+        <if test="params.schoolCode != null and params.schoolCode != ''">
+            AND school_code LIKE CONCAT('%', #{params.schoolCode}, '%')
+        </if>
+        <if test="params.schoolType != null and params.schoolType != ''">
+            AND school_type = #{params.schoolType}
+        </if>
+        <if test="params.location != null and params.location != ''">
+            AND location LIKE CONCAT('%', #{params.location}, '%')
+        </if>
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+        ORDER BY year DESC, school_code ASC
+    </select>
+
+    <!-- 查询招生院校详情 -->
+    <select id="getSchoolDetail" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentSchoolEntity">
+        SELECT
+            id,
+            school_code AS schoolCode,
+            school_name AS schoolName,
+            school_type AS schoolType,
+            location,
+            website,
+            year
+        FROM enrollment_school
+        WHERE deleted = 0
+        AND id = #{id}
+    </select>
+
+    <!--
+        导入批量写入：按 (school_code, year) upsert。
+        唯一索引带 WHERE deleted = 0，ON CONFLICT 必须带同样的谓词才能命中，否则 PG 报
+        "no unique or exclusion constraint matching the ON CONFLICT specification"
+    -->
+    <insert id="upsertImportBatch">
+        INSERT INTO enrollment_school
+            (school_code, school_name, school_type, location, website, year,
+             create_time, update_time, create_by, update_by, deleted)
+        VALUES
+        <foreach collection="list" item="it" separator=",">
+            (#{it.schoolCode}, #{it.schoolName}, #{it.schoolType}, #{it.location}, #{it.website}, #{it.year},
+             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, #{operator}, #{operator}, 0)
+        </foreach>
+        ON CONFLICT (school_code, year) WHERE deleted = 0
+        DO UPDATE SET
+            school_name = EXCLUDED.school_name,
+            school_type = EXCLUDED.school_type,
+            location    = EXCLUDED.location,
+            website     = EXCLUDED.website,
+            update_by   = EXCLUDED.update_by,
+            update_time = CURRENT_TIMESTAMP
+    </insert>
+
+    <!-- 已经存在的业务键，用来区分本次是新增还是更新 -->
+    <select id="selectKeysByYear" resultType="java.lang.String">
+        SELECT CONCAT(school_code, '|', year)
+        FROM enrollment_school
+        WHERE deleted = 0
+          AND year = #{year}
+    </select>
+
+    <!-- 模板底稿：优先取目标年度之前的最新年度，若目标年度就是最早的一年则退回全表最新年度 -->
+    <select id="selectTemplateRows"
+            resultType="com.yoao.plugin.hl.dto.enrollment.EnrollmentSchoolImportRow">
+        SELECT
+            school_code AS schoolCode,
+            school_name AS schoolName,
+            school_type AS schoolType,
+            location,
+            website,
+            year
+        FROM enrollment_school
+        WHERE deleted = 0
+          AND year = COALESCE(
+                (SELECT MAX(year) FROM enrollment_school
+                  WHERE deleted = 0
+                  <if test="year != null">AND year &lt; #{year}</if>),
+                (SELECT MAX(year) FROM enrollment_school WHERE deleted = 0))
+        ORDER BY school_code
+    </select>
+
+</mapper>

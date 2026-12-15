@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.onlineStudy.OnlineStudyMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.onlineStudy.OnlineStudyEntity">
+        <result column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="title" property="title"/>
+        <result column="name" property="name"/>
+        <result column="status" property="status"/>
+        <result column="study_type" property="studyType"/>
+        <result column="unit_price" property="unitPrice"/>
+        <result column="initial_price" property="initialPrice"/>
+        <result column="intro" property="intro"/>
+        <result column="study_details" property="studyDetails"/>
+        <result column="online_time" property="onlineTime"/>
+        <result column="category_code" property="categoryCode"/>
+        <result column="online_set_type" property="onlineSetType"/>
+        <result column="auto_online_time" property="autoOnlineTime"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="share_title" property="shareTitle"/>
+        <result column="share_describe" property="shareDescribe"/>
+        <result column="img_main" property="imgMain"/>
+        <result column="is_single_buy" property="isSingleBuy"/>
+        <result column="first_online_time" property="firstOnlineTime"/>
+    </resultMap>
+
+    <resultMap id="GetStudyOnlinePageDTO" type="com.yoao.plugin.hl.vo.onlineStudy.GetOnlineStudyOnlinePageView">
+        <id column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="title" property="title"/>
+        <result column="study_type" property="studyType"/>
+        <result column="status" property="status"/>
+        <result column="unit_price" property="unitPrice"/>
+        <result column="imgMain" property="imgMain"/>
+        <result column="category_code" property="categoryCode"/>
+        <result column="media_type" property="mediaType"/>
+        <result column="publish_chapter_num" property="subNum"/>
+        <result column="belongColumnName" property="belongColumnName"/>
+    </resultMap>
+
+
+    <select id="getOnlineStudyPage"
+            resultType="com.yoao.plugin.hl.vo.onlineStudy.GetOnlineStudyOnlinePageView">
+        <include refid="getOnlineStudyPageSQL"/>
+    </select>
+
+    <sql id="getOnlineStudyPageSQL">
+        SELECT
+        DISTINCT tos."id",
+        tos.code,
+        tos."title" as title,
+        tos.study_type,
+        tos.unit_price,
+        tos.status,
+        tos.img_main AS imgMain,
+        tos.create_time,
+        tos.update_time,
+        tos.category_code,
+        tosv.media_type,
+        tosco.publish_chapter_num AS subNum,
+        tl."name" AS lecturerName,
+        cb."title" as belongColumnName,
+        (CASE WHEN cb."title" IS NOT NULL THEN 'yes_no_yes' ELSE 'yes_no_no' END) as
+        isBelongColumn,
+        tosv.media_time as mediaTime,
+        tosco.is_preposition AS isPreposition,
+        tosco.preposition_sort AS prepositionSort
+        FROM t_online_study tos
+        left join t_online_study_video tosv ON tos.code=tosv.online_study_code AND tosv.deleted=0
+        LEFT JOIN t_lecturer tl ON tos.lecturer_code = tl.code AND tl.deleted = 0
+        LEFT JOIN t_online_study_column tosco ON tos.code =tosco.online_study_code AND tosco.deleted=0
+        LEFT JOIN (
+        SELECT t1.online_study_code ,
+        t2.title
+        FROM t_online_study_column_dtl t1
+        INNER JOIN t_online_study t2 on t1.parent_study_code = t2.code AND t2.deleted = 0
+        where t1.deleted = 0
+        )cb on cb.online_study_code = tos.code
+        WHERE tos.deleted = 0
+        <if test="params.onlineStudyCodes != null and params.onlineStudyCodes.size() > 0">
+            AND tos.code IN (
+            <foreach collection="params.onlineStudyCodes" item="item" separator=",">
+                #{item}
+            </foreach>
+            )
+        </if>
+        <if test="params.statusList != null and params.statusList.size() > 0">
+            AND tos.status IN (
+            <foreach collection="params.statusList" item="item" separator=",">
+                #{item}
+            </foreach>
+            )
+        </if>
+         <if test="params.lecturerName != null and params.lecturerName != ''"> -->
+             AND tl."name" LIKE CONCAT('%',#{params.lecturerName},'%') -->
+        </if>
+        <if test="params.title != null and params.title != ''">
+            AND tos."title" LIKE CONCAT('%',#{params.title},'%')
+        </if>
+        <if test="params.belongColumnName != null and params.belongColumnName != ''">
+            AND cb."title" LIKE CONCAT('%',#{params.belongColumnName},'%')
+        </if>
+        <if test="params.mediaType != null and params.mediaType != ''">
+            AND tosv.media_type = #{params.mediaType}
+        </if>
+        <if test="params.studyType != null and params.studyType != ''">
+            AND tos.study_type = #{params.studyType}
+        </if>
+        <if test="params.status != null and params.status != ''">
+            AND tos.status = #{params.status}
+        </if>
+        <if test="params.categoryCode != null and params.categoryCode != ''">
+            AND tos.category_code = #{params.categoryCode}
+        </if>
+        <if test="params.minPrice!=null">
+            AND tos.unit_price &gt;= #{params.minPrice}
+        </if>
+        <if test="params.maxPrice!=null">
+            AND tos.unit_price &lt;= #{params.maxPrice}
+        </if>
+        <if test="params.minGmtCreate != null">
+            AND tos.create_time &gt;= #{params.minGmtCreate}
+        </if>
+        <if test="params.maxGmtCreate != null">
+            AND tos.create_time &lt;= #{params.maxGmtCreate}
+        </if>
+        <if test="params.minGmtModified != null">
+            AND tos.update_time &gt;= #{params.minGmtModified}
+        </if>
+        <if test="params.maxGmtModified != null">
+            AND tos.update_time &lt;= #{params.maxGmtModified}
+        </if>
+        <if test="params.isBelongColumn != null and params.isBelongColumn != ''">
+            AND CASE WHEN cb."title" IS NOT NULL THEN 'yes_no_yes' ELSE 'yes_no_no' END =
+            #{params.isBelongColumn}
+        </if>
+        <if test="params.isPreposition != null and params.isPreposition != ''">
+            AND COALESCE(tosco.is_preposition, 'yes_no_no') = #{params.isPreposition}
+        </if>
+        order by tos.create_time desc
+    </sql>
+
+    <resultMap id="getOnlineStudyOrderProductDetailList"
+               type="com.yoao.plugin.hl.vo.onlineStudy.GetStudyOrderProductDetailView">
+        <result property="productName" column="productName"/>
+        <result property="productCode" column="productCode"/>
+        <result property="productImg" column="productImg"/>
+        <result property="unitPrice" column="unitPrice"/>
+        <result property="status" column="status"/>
+        <result property="productId" column="product_id"/>
+    </resultMap>
+
+    <select id="getOrderProductDetailList" resultMap="getOnlineStudyOrderProductDetailList">
+        SELECT
+        tos.title AS productName,
+        tos.code AS productCode,
+        tos.unit_price AS unitPrice,
+        tos.img_main AS productImg,
+        tos.status,
+        tos.product_id
+        FROM
+        t_online_study tos
+        LEFT JOIN t_online_study_article tosa ON tos.code = tosa.online_study_code
+        AND tosa.deleted = 0
+        LEFT JOIN t_online_study_video tosv ON tos.code = tosv.online_study_code
+        AND tosv.deleted = 0
+        LEFT JOIN t_online_study_column tosc ON tos.code = tosc.online_study_code
+        AND tosc.deleted = 0
+        WHERE tos.deleted = 0
+        <if test="onlineStudyCodes != null and onlineStudyCodes.size() > 0 ">
+            AND tos.code IN (
+            <foreach collection="onlineStudyCodes" item="item" separator=",">
+                #{item}
+            </foreach>
+            )
+        </if>
+    </select>
+
+    <resultMap id="GetStudyOnlineSelectPageDTO"
+               type="com.yoao.plugin.hl.vo.onlineStudy.GetOnlineStudySelectView">
+        <result column="code" property="code"/>
+        <result column="title" property="title"/>
+        <result column="unit_price" property="unitPrice"/>
+        <result column="initial_price" property="initialPrice"/>
+        <result column="study_type" property="studyType"/>
+        <result column="status" property="status"/>
+        <result column="imgMain" property="imgMain"/>
+    </resultMap>
+
+    <select id="getOnlineStudySelectPage" resultMap="GetStudyOnlineSelectPageDTO">
+        SELECT
+        tos.code,
+        tos.title ,
+        tos.unit_price,
+        tos.initial_price,
+        tos.study_type,
+        tos.status,
+        tos.img_main as imgMain
+        FROM
+        t_online_study tos
+        WHERE tos.deleted = 0
+        <if test="params.studyType != null and params.studyType.size() > 0">
+            AND tos.study_type IN (
+            <foreach collection="params.studyType" item="item" separator=",">
+                #{item}
+            </foreach>
+            )
+        </if>
+        <choose>
+            <when test="params.status != null and params.status.size() > 0">
+                AND tos.status IN (
+                <foreach collection="params.status" item="item" separator=",">
+                    #{item}
+                </foreach>
+                )
+            </when>
+            <otherwise>
+                AND tos.status = '15973725579180011047799'
+            </otherwise>
+        </choose>
+        <if test="params.onlineStudyCode != null and params.onlineStudyCode !=  '' ">
+            AND tos.code=#{params.onlineStudyCode}
+        </if>
+        <if test="params.title != null and params.title !=  '' ">
+            AND tos.title like concat('%',#{params.title},'%')
+        </if>
+        <if test="params.onlineStudyCodes != null and params.onlineStudyCodes.size() > 0 ">
+            AND tos.code NOT IN (
+            <foreach collection="params.onlineStudyCodes" item="item" separator=",">
+                #{item}
+            </foreach>
+            )
+        </if>
+        <if test="params.onlineStudyCodesFind != null and params.onlineStudyCodesFind != ''">
+            AND tos.code IN (
+            <foreach collection="params.onlineStudyCodesFind" item="item" separator=",">
+                #{item}
+            </foreach>
+            )
+        </if>
+    </select>
+
+    <select id="getCategoryDisplayAssociationListNoAuth"
+            resultType="com.yoao.plugin.hl.vo.category.GetCategoryDisplayAssociationListNoAuthDTO">
+        SELECT
+        tos.code,
+        tos.title,
+        tos.img_main as imgMain,
+        tos.study_type as studyType
+        from t_online_study tos INNER JOIN
+        t_online_study_video tosv ON tos.code=tosv.online_study_code
+        AND tosv.deleted=0 AND tosv.media_type='1202101271703408888523469'
+        WHERE tos.deleted=0 AND tos.status='15973725579180011047799'
+        AND tos.code in
+        <foreach collection="onlineStudyCodeList" item="item" open="(" close=")" separator=",">
+            #{item}
+        </foreach>
+    </select>
+
+
+    <resultMap id="getOnlineStudyCategoryList"
+               type="com.yoao.plugin.hl.vo.onlineStudy.GetOnlineStudyCategoryAssociationPageDTO">
+        <result property="id" column="id"/>
+        <result property="name" column="name"/>
+        <result property="code" column="code"/>
+        <result property="image" column="image"/>
+        <result property="type" column="type"/>
+        <result property="typeName" column="typeName"/>
+        <result property="status" column="status"/>
+        <result property="statusName" column="statusName"/>
+        <result property="sortNo" column="sortNo"/>
+    </resultMap>
+
+    <select id="getCategoryAssociationCourseList" resultMap="getOnlineStudyCategoryList">
+        SELECT
+        tos.id,
+        tos.title AS name,
+        tos.code AS code,
+        tos.img_main AS image,
+        tos.study_type AS type,
+        tos.status AS status,
+        tos.sort_no AS sortNo
+        FROM
+        t_online_study tos
+        WHERE tos.deleted=0
+        AND tos.code IN
+        (
+        <foreach collection="list" item="item" separator=",">
+            #{item}
+        </foreach>
+        )
+    </select>
+    <select id="getNotBindColumnOnlineStudyPage"
+            resultType="com.yoao.plugin.hl.vo.onlineStudy.GetNotBindColumnOnlineStudyPageDTO">
+        SELECT
+        tos.code,
+        tos.title,
+        tos.unit_price as unitPrice,
+        tos.initial_price as initialPrice,
+        tos.study_type as studyType,
+        tos.status,
+        tosv.media_type as mediaType
+        FROM
+        t_online_study tos
+        LEFT JOIN t_online_study_column_dtl tosc ON tos.code = tosc.online_study_code
+        AND tosc.deleted = 0
+        LEFT JOIN t_online_study_video tosv ON tos.code = tosv.online_study_code and tosv.deleted = 0
+        LEFT JOIN t_lecturer tl ON tos.lecturer_code = tl.code
+        AND tl.deleted = 0
+        WHERE
+        tos.deleted = 0
+        AND tos.status = '15973725579180011047799'
+        AND tos.study_type = '116000632946488888137265'
+        AND tosc."id" IS NULL
+        <if test="params.onlineStudyCode != null and params.onlineStudyCode !=  '' ">
+            AND tos.code=#{params.onlineStudyCode}
+        </if>
+        <if test="params.title != null and params.title !=  '' ">
+            AND tos.title like concat ('%',#{params.title},'%')
+        </if>
+    </select>
+</mapper>

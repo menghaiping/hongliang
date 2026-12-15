@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.reading.ReadingMapper">
+
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.reading.Reading">
+        <result column="code" property="code" />
+        <result column="read_file_type" property="readFileType" />
+        <result column="read_file_path" property="readFilePath" />
+        <result column="audio_time" property="audioTime" />
+        <result column="read_title" property="readTitle" />
+        <result column="manuscript_code" property="manuscriptCode" />
+        <result column="is_show" property="isShow" />
+        <result column="total_view_num" property="totalViewNum" />
+        <result column="customer_user_id" property="customerUserId" />
+        <result column="customer_user_code" property="customerUserCode" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        code, read_file_type, read_file_path, audio_time, read_title, manuscript_code, is_show, total_view_num, customer_user_id, customer_user_code
+    </sql>
+    <select id="page" resultType="com.yoao.plugin.hl.vo.reading.ReadingView">
+        SELECT
+            r.id,
+            r.code,
+            r.create_time AS createTime,
+            r.read_file_type AS readFileType,
+            r.read_file_path AS readFilePath,
+            r.audio_time AS audioTime,
+            r.read_title AS readTitle,
+            r.manuscript_code AS manuscriptCode,
+            r.manuscript_title AS manuscriptTitle,
+            r.manuscript_content AS manuscriptContent,
+            r.is_show AS isShow,
+            r.total_view_num AS totalViewNum,
+            r.customer_user_id AS customerUserId,
+            r.customer_user_code AS customerUserCode,
+            cu.code AS customerUserCode,
+            cu.head_img AS customerUserHeadImg,
+            cu.name AS customerUserName,
+            r.read_file_cover_img as readFileCoverImg,
+            r.review_status as reviewStatus,
+            r.review_reason as reviewReason
+        FROM
+            t_reading r
+                LEFT JOIN
+            crm_customer cu ON r.customer_user_code = cu.code AND cu.deleted = 0
+        WHERE
+            r.deleted = 0
+        <if test="req.readTitle != null and req.readTitle != ''">
+            AND r.read_title LIKE CONCAT('%', #{req.readTitle}, '%')
+        </if>
+        <if test="req.isShow != null and req.isShow != ''">
+            AND r.is_show = #{req.isShow}
+        </if>
+        <if test="req.customerUserName != null and req.customerUserName != ''">
+            AND cu.name LIKE CONCAT('%', #{req.customerUserName}, '%')
+        </if>
+        <if test="req.customerUserCode != null and req.customerUserCode != ''">
+            AND r.customer_user_code = #{req.customerUserCode}
+        </if>
+        <if test="req.reviewStatus != null and req.reviewStatus != ''">
+            AND r.review_status = #{req.reviewStatus}
+        </if>
+        <if test="req.createTimeStart != null">
+            AND r.create_time &gt;= #{req.createTimeStart}
+        </if>
+        <if test="req.createTimeEnd != null">
+            AND r.create_time &lt;= #{req.createTimeEnd}
+        </if>
+        ORDER BY
+            r.create_time DESC
+    </select>
+    <select id="miniPage" resultType="com.yoao.plugin.hl.vo.reading.MiniReadingView">
+        SELECT
+            r.id,
+            r.code,
+            r.create_time AS createTime,
+            r.read_file_type AS readFileType,
+            r.read_file_path AS readFilePath,
+            r.audio_time AS audioTime,
+            r.read_title AS readTitle,
+            r.manuscript_code AS manuscriptCode,
+            r.manuscript_title AS manuscriptTitle,
+            r.manuscript_content AS manuscriptContent,
+            r.total_view_num AS totalViewNum,
+            r.customer_user_id AS customerUserId,
+            r.customer_user_code AS customerUserCode,
+            cu.code AS customerUserCode,
+            cu.head_img AS customerUserHeadImg,
+            cu.name AS customerUserName,
+            r.read_file_cover_img as readFileCoverImg,
+            r.review_status as reviewStatus,
+            r.review_reason as reviewReason
+        FROM
+            t_reading r
+        LEFT JOIN
+            crm_customer cu ON r.customer_user_code = cu.code AND cu.deleted = 0
+        WHERE
+            r.deleted = 0
+            AND r.is_show = 'yes_no_yes'
+            AND r.review_status = '17881543829310001887346'
+        ORDER BY
+        r.create_time DESC
+    </select>
+    <select id="getLastReadingUser" resultType="com.yoao.plugin.hl.vo.reading.ReadingLastReadingUserView">
+        SELECT
+            cc.name,
+            tr.manuscript_code AS manuscriptCode
+        FROM (
+            SELECT
+                manuscript_code,
+                customer_user_code,
+                ROW_NUMBER() OVER (PARTITION BY manuscript_code ORDER BY create_time DESC) AS rn
+            FROM (
+                SELECT DISTINCT ON (manuscript_code, customer_user_code)
+                    manuscript_code,
+                    customer_user_code,
+                    create_time
+                FROM t_reading
+                WHERE deleted = 0
+                    AND manuscript_code IN
+                <foreach collection="codeList" item="code" open="(" separator="," close=")">
+                    #{code}
+                </foreach>
+                ORDER BY manuscript_code, customer_user_code, create_time DESC
+                ) t_dedup
+            ) tr
+            INNER JOIN crm_customer cc ON tr.customer_user_code = cc.code
+            WHERE tr.rn &lt;= 5
+            ORDER BY tr.manuscript_code, tr.rn
+    </select>
+
+    <select id="miniMyReading" resultType="com.yoao.plugin.hl.vo.reading.MiniMyReadingView">
+        SELECT
+            r.code AS code,
+            r.read_title AS readTitle,
+            r.create_time AS createTime,
+            r.audio_time AS audioTime,
+            r.review_status AS status,
+            r.read_file_type AS readFileType,
+            r.read_file_path AS readFilePath
+        FROM
+            t_reading r
+        WHERE
+            r.deleted = 0
+            AND r.customer_user_code = #{req.customerCode}
+        <if test="req.status != null and req.status != ''">
+            AND r.review_status = #{req.status}
+        </if>
+        ORDER BY
+            r.create_time DESC
+    </select>
+
+    <select id="readingStatistics" resultType="com.yoao.plugin.hl.vo.reading.ReadingStatisticsView">
+        SELECT
+            CONCAT(
+                TO_CHAR(DATE_TRUNC('week', create_time), 'YYYY年MM月DD日'),
+                '-',
+                TO_CHAR(DATE_TRUNC('week', create_time) + INTERVAL '6 days', 'YYYY年MM月DD日')
+            ) AS xAxisName,
+            COUNT(*) AS allCount,
+            ROUND(COALESCE(SUM(r.audio_time), 0) / 3600.0, 2) AS durationHours
+        FROM
+            t_reading r
+        WHERE
+            r.deleted = 0
+            AND r.create_time >= #{startTime}
+            AND r.is_show = 'yes_no_yes'
+            AND r.review_status = '17881543829310001887346'
+        GROUP BY
+            DATE_TRUNC('week', create_time)
+        ORDER BY
+            DATE_TRUNC('week', create_time) ASC
+    </select>
+
+    <!-- 朗读明细查询公共片段：按客户+日期分组，统计朗读次数与朗读时长(分钟) -->
+    <sql id="readingDetailQuery">
+        SELECT
+            cu.name AS customerUserName,
+            cu.phone AS customerUserPhone,
+            TO_CHAR(r.create_time, 'YYYY-MM-DD') AS statisticsDate,
+            COUNT(*) AS readCount,
+            ROUND(COALESCE(SUM(r.audio_time), 0) / 60.0, 2) AS durationMinutes
+        FROM
+            t_reading r
+                LEFT JOIN
+            crm_customer cu ON r.customer_user_code = cu.code AND cu.deleted = 0
+        WHERE
+            r.deleted = 0
+            AND r.is_show = 'yes_no_yes'
+            AND r.review_status = '17881543829310001887346'
+        <if test="req.customerUserName != null and req.customerUserName != ''">
+            AND cu.name LIKE CONCAT('%', #{req.customerUserName}, '%')
+        </if>
+        <if test="req.startDate != null">
+            AND r.create_time &gt;= #{req.startDate}::timestamp
+        </if>
+        <if test="req.endDate != null">
+            AND r.create_time &lt; (#{req.endDate}::date + INTERVAL '1 day')
+        </if>
+        GROUP BY
+            cu.name, cu.phone, TO_CHAR(r.create_time, 'YYYY-MM-DD')
+        ORDER BY
+            TO_CHAR(r.create_time, 'YYYY-MM-DD') DESC
+    </sql>
+
+    <!-- 朗读明细分页查询 -->
+    <select id="readingDetailPage" resultType="com.yoao.plugin.hl.vo.reading.ReadingDetailView">
+        <include refid="readingDetailQuery"/>
+    </select>
+
+    <!-- 朗读明细导出查询（不分页） -->
+    <select id="readingDetailList" resultType="com.yoao.plugin.hl.vo.reading.ReadingDetailView">
+        <include refid="readingDetailQuery"/>
+    </select>
+</mapper>

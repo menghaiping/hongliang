@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.onlineStudy.OnlineStudyMaterialMapper">
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.yoao.plugin.hl.entity.onlineStudy.OnlineStudyMaterialEntity">
+        <result column="id" property="id"/>
+        <result column="material_biz_type" property="materialBizType"/>
+        <result column="file_path" property="filePath"/>
+        <result column="online_study_code" property="onlineStudyCode"/>
+        <result column="file_type" property="fileType"/>
+        <result column="sort_no" property="sortNo"/>
+        <result column="create_by" property="createBy"/>
+        <result column="update_by" property="updateBy"/>
+    </resultMap>
+
+    <select id="getMainPicByOnlineStudyCode" resultType="String">
+        SELECT tosm.file_path AS mainPicFilePath
+        FROM t_online_study tos
+                 LEFT JOIN t_online_study_material tosm ON tos.code = tosm.online_study_code
+        WHERE tos.code = #{onlineStudyCode}
+          AND tosm.material_biz_type = '15973698992050011511825'
+          AND tos.deleted = 0
+          AND tosm.deleted = 0
+    </select>
+</mapper>

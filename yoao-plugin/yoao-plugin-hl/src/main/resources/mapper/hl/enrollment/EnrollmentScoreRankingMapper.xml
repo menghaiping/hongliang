@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yoao.plugin.hl.mapper.enrollment.EnrollmentScoreRankingMapper">
+
+    <!-- 分页查询一分一段排名列表 -->
+    <select id="getScoreRankingPage" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentScoreRankingEntity">
+        SELECT
+            id,
+            major_code AS majorCode,
+            major_name AS majorName,
+            year,
+            score,
+            segment_count AS segmentCount,
+            cumulative_count AS cumulativeCount,
+            province_rank AS provinceRank,
+            remark
+        FROM enrollment_score_ranking
+        WHERE deleted = 0
+        <if test="params.year != null">
+            AND year = #{params.year}
+        </if>
+        <if test="params.majorName != null and params.majorName != ''">
+            AND major_name LIKE CONCAT('%', #{params.majorName}, '%')
+        </if>
+        <if test="params.majorCode != null and params.majorCode != ''">
+            AND major_code = #{params.majorCode}
+        </if>
+        ORDER BY year DESC, score DESC
+    </select>
+
+    <!-- 查询指定分数的排名信息 -->
+    <select id="getRankingByScore" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentScoreRankingEntity">
+        SELECT
+            id,
+            major_code AS majorCode,
+            major_name AS majorName,
+            year,
+            score,
+            segment_count AS segmentCount,
+            cumulative_count AS cumulativeCount,
+            province_rank AS provinceRank,
+            remark
+        FROM enrollment_score_ranking
+        WHERE deleted = 0
+        AND major_code = #{majorCode}
+        AND year = #{year}
+        AND score = #{score}
+    </select>
+
+    <!-- 查询专业的一分一段统计表 -->
+    <select id="getScoreRankingTable" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentScoreRankingEntity">
+        SELECT
+            id,
+            major_code AS majorCode,
+            major_name AS majorName,
+            year,
+            score,
+            segment_count AS segmentCount,
+            cumulative_count AS cumulativeCount,
+            province_rank AS provinceRank,
+            remark
+        FROM enrollment_score_ranking
+        WHERE deleted = 0
+        AND major_code = #{majorCode}
+        AND year = #{year}
+        ORDER BY score DESC
+    </select>
+
+    <!-- 查询可报考的院校列表（录取分数低于考生分数的院校）。
+         院校录取分数表本身就是「院校 + 专业 + 年度」一行，院校类型也已经回填，
+         不需要再关联 enrollment_school_major：那个关联只按 (school_code, year) 匹配，
+         会把一所学校的其他专业一并带出来（一所校 8 个专业就出 8 行重复分数），
+         还会因为 WHERE s.deleted = 0 把 school_code 为空、以及字典里没有的年度整批滤掉。 -->
+    <select id="getAvailableSchools" resultType="com.yoao.plugin.hl.vo.enrollment.ScoreRankingResultResp$SchoolAdmissionInfo">
+        SELECT
+            a.school_code AS schoolCode,
+            a.school_name AS schoolName,
+            a.school_type AS schoolType,
+            a.major_name AS majorName,
+            a.min_score AS minScore,
+            a.max_score AS maxScore,
+            a.avg_score AS avgScore
+        FROM enrollment_school_admission_score a
+        WHERE a.deleted = 0
+        AND a.major_code = #{majorCode}
+        AND a.year = #{year}
+        AND a.min_score &lt;= #{score}
+        ORDER BY a.min_score DESC
+    </select>
+
+    <!-- 一分一段表不一定有「正好这个分数」那一行（该分数没人考上），取比它高的最近一档往前推位次 -->
+    <select id="getNearestHigherRanking" resultType="com.yoao.plugin.hl.entity.enrollment.EnrollmentScoreRankingEntity">
+        SELECT
+            id,
+            major_code AS majorCode,
+            major_name AS majorName,
+            year,
+            score,
+            segment_count AS segmentCount,
+            cumulative_count AS cumulativeCount,
+            province_rank AS provinceRank,
+            remark
+        FROM enrollment_score_ranking
+        WHERE deleted = 0
+        AND major_code = #{majorCode}
+        AND year = #{year}
+        AND score &gt; #{score}
+        ORDER BY score ASC
+        LIMIT 1
+    </select>
+
+    <!-- 查询专业名称列表（用于自动补全） -->
+    <select id="getMajorNameList" resultType="java.lang.String">
+        SELECT DISTINCT major_name
+        FROM enrollment_score_ranking
+        WHERE deleted = 0
+        <if test="majorName != null and majorName != ''">
+            AND major_name LIKE CONCAT('%', #{majorName}, '%')
+        </if>
+        ORDER BY major_name ASC
+        LIMIT 20
+    </select>
+
+    <!--
+        报考专业筛选 / 一分一段页码只让用户输专业名（没有专业代号输入框），
+        所以要先把名称落成招考类别码：优先同年精确匹配，其次同年模糊，最后不限年度取最新一年。
+        一分一段表里 major_code 与 major_name 是 1:1，取最小码是为了同名挂多码时也给一个稳定值。
+    -->
+    <select id="getRankingMajorCode" resultType="java.lang.String">
+        SELECT MIN(major_code)
+        FROM enrollment_score_ranking
+        WHERE deleted = 0
+        <if test="year != null">
+            AND year = #{year}
+        </if>
+        AND (major_name = #{majorName} OR major_name LIKE CONCAT(#{majorName}, '%'))
+    </select>
+
+    <!-- 该专业有分数段数据的年度（页面年度下拉框） -->
+    <select id="getRankingYears" resultType="java.lang.Integer">
+        SELECT DISTINCT year
+        FROM enrollment_score_ranking
+        WHERE deleted = 0
+        <if test="majorCode != null and majorCode != ''">
+            AND major_code = #{majorCode}
+        </if>
+        <if test="majorName != null and majorName != ''">
+            AND major_name = #{majorName}
+        </if>
+        ORDER BY year DESC
+    </select>
+
+    <!-- 某年度某招考类别码的全部分数段（按分数降序） -->
+    <select id="getRankingSegments" resultType="com.yoao.plugin.hl.vo.enrollment.RankingBoardRow$SegmentRow">
+        SELECT score, segment_count AS segmentCount, cumulative_count AS cumulativeCount,
+               major_name AS majorName
+        FROM enrollment_score_ranking
+        WHERE deleted = 0 AND year = #{year} AND major_code = #{majorCode}
+        ORDER BY score DESC
+    </select>
+
+    <!--
+        同一招考类别码下可能挂着多个专业名（如「计算机科学与技术」与「计算机应用工程」），
+        页面的「*本专业存在多个名称，显示结果已经包含：…」就是这条 SQL 的结果。
+        名称来源两个：一分一段表（分段口径）+ 招生计划表（计划口径，招生计划表里带 exam_category_code）。
+    -->
+    <select id="getRelatedMajorNames" resultType="java.lang.String">
+        SELECT DISTINCT major_name FROM enrollment_score_ranking
+        WHERE deleted = 0 AND year = #{year} AND major_code = #{majorCode}
+        UNION
+        SELECT DISTINCT major_name FROM enrollment_major_plan
+        WHERE deleted = 0 AND data_year = #{year} AND exam_category_code = #{majorCode}
+          AND major_name NOT LIKE '%（%' AND major_name NOT LIKE '%(%'
+        ORDER BY 1
+    </select>
+
+    <!--
+        计划边界：公办计划数、民办计划数都取「普通计划 + 建档立卡计划」，不含退役士兵免试（免试不占一分一段位次）。
+        数据源是 enrollment_major_plan（计划数唯一权威口径）。此前读 enrollment_school_major 的
+        normal_plan / poverty_plan，那两列是 ETL 从本表派生回填的副本：粒度不同会重复计入，
+        且学制后缀归一不完整时回填不上，2026 年因此少算 930 个计划。
+        专业名按同样口径去括号后缀匹配（计划表里存在「临床医学(学制三年)」这类写法）。
+        院校性质以计划表自带的 school_type 为准，为空时回退院校字典，再为空归 unknown，避免整批被滤掉。
+    -->
+    <select id="getPlanSummary" resultType="com.yoao.plugin.hl.vo.enrollment.RankingBoardRow$PlanSummaryRow">
+        SELECT t.raw_type AS schoolType,
+               SUM(COALESCE(t.normal_plan, 0)) AS normalPlan,
+               SUM(COALESCE(t.poverty_plan, 0)) AS povertyPlan
+        FROM (
+            SELECT CASE WHEN p.plan_type = 'normal'  THEN p.plan_count END AS normal_plan,
+                   CASE WHEN p.plan_type = 'poverty' THEN p.plan_count END AS poverty_plan,
+                   COALESCE(NULLIF(p.school_type, ''),
+                       (SELECT es.school_type FROM enrollment_school es
+                         WHERE es.deleted = 0 AND NULLIF(es.school_type, '') IS NOT NULL
+                           AND (es.school_code = p.school_code OR es.school_name = p.school_name)
+                         ORDER BY es.year DESC LIMIT 1)) AS raw_type
+            FROM enrollment_major_plan p
+            WHERE p.deleted = 0 AND p.data_year = #{year}
+              AND p.plan_type IN ('normal', 'poverty')
+              AND regexp_replace(p.major_name, '[（(].*$', '') IN
+              <foreach collection="majorNames" item="n" open="(" close=")" separator=",">#{n}</foreach>
+        ) t
+        GROUP BY t.raw_type
+    </select>
+
+    <!--
+        院校录取分数（「超此分可上」列）。
+        建档立卡 / 退役士兵是独立一条分数线，且 major_code 常为空，所以按名称（去掉括号后缀）匹配。
+    -->
+    <select id="getAdmissionScores" resultType="com.yoao.plugin.hl.vo.enrollment.RankingBoardRow$AdmissionScoreRow">
+        SELECT a.school_code AS schoolCode, a.school_name AS schoolName, a.school_type AS schoolType,
+               a.major_name AS majorName, a.min_score AS minScore, a.max_score AS maxScore
+        FROM enrollment_school_admission_score a
+        WHERE a.deleted = 0 AND a.year = #{year} AND a.min_score IS NOT NULL
+          AND (
+            a.major_code = #{majorCode}
+            OR regexp_replace(a.major_name, '[（(].*$', '') IN
+            <foreach collection="majorNames" item="n" open="(" close=")" separator=",">#{n}</foreach>
+          )
+        ORDER BY a.min_score DESC, a.school_name ASC
+    </select>
+
+    <!-- ==================== 导入 ==================== -->
+
+    <!--
+        导入批量写入：按 (major_code, year, score) upsert。
+        唯一索引 uk_sr_major_year_score 带 WHERE deleted = 0，ON CONFLICT 必须带同样的谓词才能命中。
+    -->
+    <insert id="upsertImportBatch">
+        INSERT INTO enrollment_score_ranking
+            (major_code, major_name, year, score, segment_count, cumulative_count, province_rank, remark,
+             create_time, update_time, create_by, update_by, deleted)
+        VALUES
+        <foreach collection="list" item="it" separator=",">
+            (#{it.majorCode}, #{it.majorName}, #{it.year}, #{it.score}, #{it.segmentCount},
+             #{it.cumulativeCount}, #{it.provinceRank}, #{it.remark},
+             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, #{operator}, #{operator}, 0)
+        </foreach>
+        ON CONFLICT (major_code, year, score) WHERE deleted = 0
+        DO UPDATE SET
+            major_name       = EXCLUDED.major_name,
+            segment_count    = EXCLUDED.segment_count,
+            cumulative_count = EXCLUDED.cumulative_count,
+            province_rank    = EXCLUDED.province_rank,
+            remark           = EXCLUDED.remark,
+            update_by        = EXCLUDED.update_by,
+            update_time      = CURRENT_TIMESTAMP
+    </insert>
+
+    <!-- 已经存在的业务键，用来区分本次是新增还是更新 -->
+    <select id="selectKeysByYear" resultType="java.lang.String">
+        SELECT CONCAT(major_code, '|', year, '|', score)
+        FROM enrollment_score_ranking
+        WHERE deleted = 0
+          AND year = #{year}
+    </select>
+
+    <!-- 模板底稿：优先取目标年度之前的最新年度，若目标年度就是最早的一年则退回全表最新年度 -->
+    <select id="selectTemplateRows"
+            resultType="com.yoao.plugin.hl.dto.enrollment.EnrollmentScoreRankingImportRow">
+        SELECT
+            major_code AS majorCode,
+            major_name AS majorName,
+            score,
+            segment_count AS segmentCount,
+            cumulative_count AS cumulativeCount,
+            province_rank AS provinceRank,
+            remark,
+            year
+        FROM enrollment_score_ranking
+        WHERE deleted = 0
+          AND year = COALESCE(
+                (SELECT MAX(year) FROM enrollment_score_ranking
+                  WHERE deleted = 0
+                  <if test="year != null">AND year &lt; #{year}</if>),
+                (SELECT MAX(year) FROM enrollment_score_ranking WHERE deleted = 0))
+        ORDER BY major_code, score DESC
+    </select>
+
+</mapper>
